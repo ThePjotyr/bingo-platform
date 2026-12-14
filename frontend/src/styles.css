@@ -1,17 +1,17 @@
 :root {
-  --bg: #121110;
-  --bg-elev: #1b1917;
-  --bg-card: #24211e;
-  --bg-card-hover: #2d2925;
-  --border: #38332d;
-  --text: #f0ebe1;
-  --muted: #a69c8e;
-  --accent: #d4a34a;
-  --accent-dim: rgba(212, 163, 74, 0.16);
-  --success: #4f9d69;
-  --success-dim: rgba(79, 157, 105, 0.22);
-  --danger: #d45d5d;
-  --danger-dim: rgba(212, 93, 93, 0.18);
+  --bg: #080c14;
+  --bg-elev: #0f1624;
+  --bg-card: #162033;
+  --bg-card-hover: #1d2b44;
+  --border: #253654;
+  --text: #edf4ff;
+  --muted: #8ea4c8;
+  --accent: #22d3ee;
+  --accent-dim: rgba(34, 211, 238, 0.16);
+  --success: #10b981;
+  --success-dim: rgba(16, 185, 129, 0.22);
+  --danger: #f43f5e;
+  --danger-dim: rgba(244, 63, 94, 0.2);
   --radius: 10px;
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
@@ -167,19 +167,19 @@ button {
 
 .btn-primary {
   background: var(--accent);
-  color: #18140e;
+  color: #04131c;
   border-color: var(--accent);
   font-weight: 600;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #e1b15a;
+  background: #38e2fa;
 }
 
 .btn-danger {
   background: var(--danger-dim);
   border-color: var(--danger);
-  color: #f7bebe;
+  color: #fda4af;
 }
 
 .btn-sm {
@@ -230,7 +230,7 @@ button {
 .badge-open {
   background: var(--success-dim);
   border-color: var(--success);
-  color: #a9e5bc;
+  color: #6ee7b7;
 }
 
 .badge-accent {
@@ -242,7 +242,7 @@ button {
 .badge-danger {
   background: var(--danger-dim);
   border-color: var(--danger);
-  color: #f7bebe;
+  color: #fda4af;
 }
 
 .muted {
@@ -252,15 +252,16 @@ button {
 .error-box {
   background: var(--danger-dim);
   border: 1px solid var(--danger);
-  color: #ffd0d0;
+  color: #fecdd3;
   padding: 0.65rem 0.9rem;
   border-radius: 7px;
   font-size: 0.9rem;
 }
 
 .banner-bingo {
-  background: linear-gradient(135deg, rgba(212, 163, 74, 0.22), rgba(79, 157, 105, 0.22));
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.2), rgba(129, 140, 248, 0.24));
   border: 1px solid var(--accent);
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.14);
   border-radius: var(--radius);
   padding: 0.75rem 1rem;
   font-weight: 600;
@@ -329,7 +330,7 @@ button {
 .bingo-cell.marked {
   background: var(--accent-dim);
   border-color: var(--accent);
-  color: #fff8ea;
+  color: #ecfeff;
   font-weight: 600;
 }
 
@@ -350,7 +351,7 @@ button {
 .bingo-cell.rejected {
   background: var(--danger-dim);
   border-color: var(--danger);
-  color: #e4a3a3;
+  color: #fda4af;
   text-decoration: line-through;
   opacity: 0.78;
 }
@@ -408,7 +409,7 @@ button {
 
 .day-chip.selected {
   background: var(--accent);
-  color: #18140e;
+  color: #04131c;
   border-color: var(--accent);
   font-weight: 600;
 }
