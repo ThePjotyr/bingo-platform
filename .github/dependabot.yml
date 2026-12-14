@@ -1,0 +1,58 @@
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: docker
+    directories:
+      - /deploy/pelican
+    schedule:
+      interval: weekly
+    groups:
+      docker-base-images:
+        patterns: ['*']
+    ignore:
+      - dependency-name: dotnet/sdk
+        update-types: ['version-update:semver-major']
+      - dependency-name: dotnet/aspnet
+        update-types: ['version-update:semver-major']
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: monthly
+    groups:
+      npm:
+        patterns: ['*']
+    ignore:
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+      - dependency-name: vite
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@vitejs/plugin-react'
+        update-types: ['version-update:semver-major']
+      - dependency-name: vitest
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: nuget
+    directory: /server
+    schedule:
+      interval: monthly
+    groups:
+      nuget:
+        patterns: ['*']
+    ignore:
+      - dependency-name: 'Microsoft.*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: xunit.runner.visualstudio
+        update-types: ['version-update:semver-major']
