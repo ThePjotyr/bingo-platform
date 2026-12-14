@@ -120,7 +120,12 @@ app.MapAdminEndpoints();
 app.MapHub<RoomHub>("/hubs/room");
 
 app.Map("/api/{**catchAll}", () => Results.NotFound());
-app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("/login", "index.html");
+app.MapFallbackToFile("/register", "index.html");
+app.MapFallbackToFile("/join/{**rest}", "index.html");
+app.MapFallbackToFile("/rooms/{**rest}", "index.html");
+app.MapFallbackToFile("/leaderboard", "index.html");
+app.MapFallbackToFile("/admin", "index.html");
 
 await app.RunAsync();
 
