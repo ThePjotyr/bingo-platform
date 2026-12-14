@@ -7,7 +7,7 @@ namespace Bingo.Api.Features.Admin;
 
 public static class AdminEndpoints
 {
-    public sealed record UpdateUserRequest(bool? IsAdmin, bool? IsDisabled, string? NewPassword);
+    public sealed record UpdateUserRequest(bool? IsAdmin, bool? IsDisabled, string? NewPassword, string? DisplayName);
 
     public static IEndpointRouteBuilder MapAdminEndpoints(this IEndpointRouteBuilder app)
     {
@@ -65,6 +65,17 @@ public static class AdminEndpoints
         if (target is null)
         {
             return Results.NotFound();
+        }
+
+        if (req.DisplayName is not null)
+        {
+            var displayName = req.DisplayName.Trim();
+            if (displayName.Length is < 1 or > 40)
+            {
+                return Results.BadRequest(new { error = "Display name must be 1-40 characters." });
+            }
+
+            target.DisplayName = displayName;
         }
 
         if (req.IsAdmin is not null)

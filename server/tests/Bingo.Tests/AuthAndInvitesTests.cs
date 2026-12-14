@@ -83,4 +83,22 @@ public sealed class AuthAndInvitesTests
         var rooms = await player.GetFromJsonAsync<JsonElement[]>("/api/rooms");
         Assert.Equal(2, rooms!.Length);
     }
+
+    [Fact]
+    public async Task UserAndAdmin_CanUpdateDisplayName()
+    {
+        await using var factory = new TestWebAppFactory();
+        var adminUser = await factory.SeedUserAsync("admin", "Password123!", isAdmin: true);
+        var admin = await factory.LoginAsync("admin", "Password123!");
+
+        var meRes = await admin.PatchAsJsonAsync("/api/auth/me", new { displayName = "Dungeon Master" });
+        meRes.EnsureSuccessStatusCode();
+        var me = await meRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Dungeon Master", me.GetProperty("displayName").GetString());
+
+        var adminRes = await admin.PatchAsJsonAsync($"/api/admin/users/{adminUser.Id}", new { displayName = "ThePjotyr" });
+        adminRes.EnsureSuccessStatusCode();
+        var updated = await adminRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("ThePjotyr", updated.GetProperty("displayName").GetString());
+    }
 }

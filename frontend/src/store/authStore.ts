@@ -8,6 +8,7 @@ interface AuthState {
   loadMe: () => Promise<void>;
   login: (username: string, password: string) => Promise<void>;
   register: (payload: { username: string; password: string; displayName: string; inviteCode: string }) => Promise<number>;
+  updateDisplayName: (displayName: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -30,6 +31,10 @@ export const useAuthStore = create<AuthState>((set) => ({
     const res = await api.register(payload);
     set({ user: res.user, loading: false });
     return res.joinedRoom.id;
+  },
+  updateDisplayName: async (displayName) => {
+    const user = await api.updateMe(displayName);
+    set({ user });
   },
   logout: async () => {
     await api.logout();

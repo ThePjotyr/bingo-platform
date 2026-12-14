@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import type { AdminRoom, AdminUser } from '../api/types';
+import { useAuthStore } from '../store/authStore';
 
 export function AdminPage() {
+  const { user: currentUser, loadMe } = useAuthStore();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [rooms, setRooms] = useState<AdminRoom[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +53,21 @@ export function AdminPage() {
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Update failed.');
+    }
+  };
+
+  const renameUser = async (u: AdminUser) => {
+    const name = window.prompt(`New display name for ${u.username}:`, u.displayName);
+    if (!name || !name.trim() || name.trim() === u.displayName) return;
+    setError(null);
+    try {
+      await api.adminUpdateUser(u.id, { displayName: name.trim() });
+      await load();
+      if (currentUser?.id === u.id) {
+        await loadMe();
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Rename failed.');
     }
   };
 
@@ -103,6 +120,9 @@ export function AdminPage() {
                 <td>{u.isDisabled ? <span className="badge badge-danger">Disabled</span> : 'Active'}</td>
                 <td>
                   <div className="row">
+                    <button type="button" className="btn btn-sm" onClick={() => renameUser(u)}>
+                      Rename
+                    </button>
                     <button type="button" className="btn btn-sm" onClick={() => toggleAdmin(u)}>
                       {u.isAdmin ? 'Revoke Admin' : 'Make Admin'}
                     </button>

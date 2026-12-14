@@ -60,6 +60,11 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
 
 export const api = {
   me: () => request<User>('/api/auth/me'),
+  updateMe: (displayName: string) =>
+    request<User>('/api/auth/me', {
+      method: 'PATCH',
+      body: JSON.stringify({ displayName }),
+    }),
   login: (username: string, password: string) =>
     request<{ user: User }>('/api/auth/login', {
       method: 'POST',
@@ -159,7 +164,7 @@ export const api = {
     request<LeaderboardRow[]>(`/api/leaderboard?range=${range}`),
 
   adminListUsers: () => request<AdminUser[]>('/api/admin/users'),
-  adminUpdateUser: (userId: number, payload: { isAdmin?: boolean; isDisabled?: boolean; newPassword?: string }) =>
+  adminUpdateUser: (userId: number, payload: { isAdmin?: boolean; isDisabled?: boolean; newPassword?: string; displayName?: string }) =>
     request<AdminUser>(`/api/admin/users/${userId}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   adminListRooms: () => request<AdminRoom[]>('/api/admin/rooms'),
 };

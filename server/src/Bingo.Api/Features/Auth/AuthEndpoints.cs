@@ -15,6 +15,7 @@ public static partial class AuthEndpoints
     public sealed record RegisterRequest(string Username, string Password, string DisplayName, string InviteCode);
     public sealed record LoginRequest(string Username, string Password);
     public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+    public sealed record UpdateProfileRequest(string DisplayName);
 
     public sealed record UserDto(int Id, string Username, string DisplayName, bool IsAdmin, bool AllowRoomCreation);
 
@@ -38,6 +39,7 @@ public static partial class AuthEndpoints
         });
 
         group.MapGet("/me", GetMeAsync).RequireAuthorization();
+        group.MapPatch("/me", UpdateMeAsync).RequireAuthorization();
         group.MapPost("/password", ChangePasswordAsync).RequireAuthorization();
 
         app.MapPost("/api/invites/{code}/redeem", RedeemInviteAsync).RequireAuthorization();
@@ -160,6 +162,30 @@ public static partial class AuthEndpoints
     {
         var user = await RoomAuthorization.GetCurrentUserAsync(db, principal, ct);
         return user is null ? Results.Unauthorized() : Results.Ok(ToDto(user, options.Value));
+    }
+
+    private static async Task<IResult> UpdateMeAsync(
+        UpdateProfileRequest req,
+        BingoDbContext db,
+        ClaimsPrincipal principal,
+        IOptions<BingoOptions> options,
+        CancellationToken ct)
+    {
+        var user = await RoomAuthorization.GetCurrentUserAsync(db, principal, ct);
+        if (user is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        var displayName = (req.DisplayName ?? "").Trim();
+        if (displayName.Length is < 1 or > 40)
+        {
+            return Results.BadRequest(new { error = "Display name must be 1-40 characters." });
+        }
+
+        user.DisplayName = displayName;
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(ToDto(user, options.Value));
     }
 
     private static async Task<IResult> ChangePasswordAsync(
