@@ -13,10 +13,10 @@ dist/
 coverage/
 
 # Local runtime data
-data/
-backups/
-dist-pelican/
-publish/
+/data/
+/backups/
+/dist-pelican/
+/publish/
 
 # Local env / secrets
 .env
