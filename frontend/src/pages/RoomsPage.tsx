@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
-import type { RoomSummary } from '../api/types';
+import type { RoomMode, RoomSummary } from '../api/types';
 import { useAuthStore } from '../store/authStore';
 
 export function RoomsPage() {
@@ -17,6 +17,7 @@ export function RoomsPage() {
   const [newDesc, setNewDesc] = useState('');
   const [newSize, setNewSize] = useState(5);
   const [newFree, setNewFree] = useState(true);
+  const [newMode, setNewMode] = useState<RoomMode>('Classic');
 
   useEffect(() => {
     let cancelled = false;
@@ -56,6 +57,7 @@ export function RoomsPage() {
         description: newDesc,
         boardSize: newSize,
         freeCenter: newSize % 2 === 1 ? newFree : false,
+        mode: newMode,
       });
       navigate(`/rooms/${created.id}`);
     } catch (err) {
@@ -105,9 +107,19 @@ export function RoomsPage() {
               </select>
             </div>
           </div>
-          <div className="field">
-            <label htmlFor="room-desc">Description</label>
-            <input id="room-desc" className="input" value={newDesc} onChange={(e) => setNewDesc(e.target.value)} />
+          <div className="grid-2">
+            <div className="field">
+              <label htmlFor="room-desc">Description</label>
+              <input id="room-desc" className="input" value={newDesc} onChange={(e) => setNewDesc(e.target.value)} />
+            </div>
+            <div className="field">
+              <label htmlFor="room-mode">Game Mode</label>
+              <select id="room-mode" className="select" value={newMode} onChange={(e) => setNewMode(e.target.value as RoomMode)}>
+                <option value="Classic">Classic — Independent shuffled cards</option>
+                <option value="Lockout">Lockout — First claim locks entry</option>
+                <option value="Coop">Co-op — Shared party board</option>
+              </select>
+            </div>
           </div>
           {newSize % 2 === 1 && (
             <label className="row" style={{ fontSize: '0.9rem' }}>
@@ -143,6 +155,7 @@ export function RoomsPage() {
               </div>
               {r.description && <p className="muted" style={{ margin: 0, fontSize: '0.9rem' }}>{r.description}</p>}
               <div className="row muted" style={{ fontSize: '0.84rem' }}>
+                <span className="badge">{r.mode}</span>
                 <span>{r.boardSize}x{r.boardSize}</span>
                 <span>•</span>
                 <span>{r.activeEntries} entries</span>

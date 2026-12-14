@@ -130,6 +130,7 @@ public static class AdminEndpoints
                 r.Id,
                 r.Name,
                 r.Slug,
+                mode = r.Mode.ToString(),
                 r.BoardSize,
                 r.FreeCenter,
                 r.TimeZone,

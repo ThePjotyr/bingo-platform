@@ -25,15 +25,23 @@ public static class Scoring
             .Select(e => e.Index)
             .ToHashSet();
 
-        var marksByUser = marks
+        var validMarksList = marks
             .Where(m => !m.Rejected && !rejectedEntries.Contains(m.EntryIndex))
+            .ToList();
+
+        var needed = CardGenerator.CellsNeeded(session.BoardSize, session.FreeCenter);
+        var cardList = cards.ToList();
+
+        if (session.Mode == RoomMode.Coop)
+        {
+            return ComputeCoopStandings(session, cardList, validMarksList, needed);
+        }
+
+        var marksByUser = validMarksList
             .GroupBy(m => m.UserId)
             .ToDictionary(
                 g => g.Key,
                 g => g.ToDictionary(m => m.EntryIndex, m => m.MarkedAt));
-
-        var needed = CardGenerator.CellsNeeded(session.BoardSize, session.FreeCenter);
-        var cardList = cards.ToList();
 
         var firstBingoUserId = (int?)null;
         var earliestBingoAt = DateTime.MaxValue;
@@ -59,6 +67,65 @@ public static class Scoring
 
             raw.Add((card.UserId, validMarks, completed, blackout));
         }
+
+        return RankStandings(session, raw, firstBingoUserId);
+    }
+
+    private static IReadOnlyList<PlayerStanding> ComputeCoopStandings(
+        Session session,
+        List<Card> cardList,
+        List<Mark> validMarksList,
+        int needed)
+    {
+        if (cardList.Count == 0)
+        {
+            return [];
+        }
+
+        var earliestByEntry = validMarksList
+            .GroupBy(m => m.EntryIndex)
+            .ToDictionary(g => g.Key, g => g.OrderBy(m => m.MarkedAt).ThenBy(m => m.Id).First());
+
+        var sharedLayout = CardGenerator.Parse(cardList[0].Layout);
+        var sharedMarkedAt = earliestByEntry.ToDictionary(kv => kv.Key, kv => kv.Value.MarkedAt);
+        var sharedCompleted = LineEvaluator.Completed(session.BoardSize, sharedLayout, sharedMarkedAt);
+        var partyBlackout = sharedLayout.Count(idx => idx != CardGenerator.FreeCell && sharedMarkedAt.ContainsKey(idx)) == needed && needed > 0;
+
+        int? firstBingoUserId = null;
+        if (sharedCompleted.Count > 0)
+        {
+            var earliestLine = sharedCompleted.OrderBy(c => c.AchievedAt).First();
+            var lineDef = LineEvaluator.Lines(session.BoardSize).First(l => l.Key == earliestLine.Key);
+            var decidingMark = lineDef.Cells
+                .Select(c => sharedLayout[c])
+                .Where(idx => idx != CardGenerator.FreeCell && earliestByEntry.ContainsKey(idx))
+                .Select(idx => earliestByEntry[idx])
+                .OrderByDescending(m => m.MarkedAt)
+                .FirstOrDefault();
+            firstBingoUserId = decidingMark?.UserId;
+        }
+
+        var markCountsByUser = validMarksList
+            .GroupBy(m => m.UserId)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        var raw = new List<(int UserId, int Marks, IReadOnlyList<CompletedLine> Completed, bool Blackout)>(cardList.Count);
+        foreach (var card in cardList)
+        {
+            var myMarks = markCountsByUser.GetValueOrDefault(card.UserId);
+            raw.Add(myMarks > 0
+                ? (card.UserId, myMarks, sharedCompleted, partyBlackout)
+                : (card.UserId, 0, Array.Empty<CompletedLine>(), false));
+        }
+
+        return RankStandings(session, raw, firstBingoUserId);
+    }
+
+    private static IReadOnlyList<PlayerStanding> RankStandings(
+        Session session,
+        List<(int UserId, int Marks, IReadOnlyList<CompletedLine> Completed, bool Blackout)> raw,
+        int? firstBingoUserId)
+    {
 
         var scored = raw
             .Select(r =>

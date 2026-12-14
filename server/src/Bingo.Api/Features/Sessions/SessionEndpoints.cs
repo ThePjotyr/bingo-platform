@@ -162,6 +162,7 @@ public static class SessionEndpoints
             Status = SessionStatus.Scheduled,
             StartsAt = startsAt,
             ClosesAt = startsAt.AddMinutes(duration),
+            Mode = access.Room.Mode,
             BoardSize = access.Room.BoardSize,
             FreeCenter = access.Room.FreeCenter,
             PointsPerMark = access.Room.PointsPerMark,
@@ -370,6 +371,17 @@ public static class SessionEndpoints
             .Where(m => m.UserId == access.User.Id)
             .Select(m => new { m.Id, m.EntryIndex, m.MarkedAt, m.Rejected });
 
+        var claims = session.Marks
+            .Where(m => !m.Rejected && !session.Entries.First(e => e.Index == m.EntryIndex).Rejected)
+            .OrderBy(m => m.MarkedAt)
+            .Select(m => new
+            {
+                m.EntryIndex,
+                m.UserId,
+                displayName = users.GetValueOrDefault(m.UserId)?.DisplayName ?? "?",
+                markId = m.Id,
+            });
+
         return Results.Ok(new
         {
             session = new
@@ -379,6 +391,7 @@ public static class SessionEndpoints
                 session.Number,
                 session.Title,
                 status = session.Status.ToString(),
+                mode = session.Mode.ToString(),
                 session.StartsAt,
                 session.ClosesAt,
                 session.OpenedAt,
@@ -393,6 +406,7 @@ public static class SessionEndpoints
             entries = session.Entries.OrderBy(e => e.Index).Select(e => new { e.Index, e.Text, e.Rejected }),
             myCard = myCard is null ? null : CardGenerator.Parse(myCard.Layout),
             myMarks,
+            claims,
             standings,
             feed,
         });
@@ -500,6 +514,20 @@ public static class SessionEndpoints
             }
 
             return Results.Ok(new { id = existing.Id, entryIndex, markedAt = existing.MarkedAt });
+        }
+
+        if (session.Mode is RoomMode.Lockout or RoomMode.Coop)
+        {
+            var claimedBy = session.Marks.FirstOrDefault(m => m.EntryIndex == entryIndex && !m.Rejected && m.UserId != access.User.Id);
+            if (claimedBy is not null)
+            {
+                var claimerName = await db.Users
+                    .AsNoTracking()
+                    .Where(u => u.Id == claimedBy.UserId)
+                    .Select(u => u.DisplayName)
+                    .FirstOrDefaultAsync(ct) ?? "another player";
+                return Results.Conflict(new { error = $"Already claimed by {claimerName}." });
+            }
         }
 
         var beforeLines = Scoring.ComputeStandings(session, session.Cards, session.Entries, session.Marks)

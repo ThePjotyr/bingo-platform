@@ -87,6 +87,7 @@ public sealed class SessionService(
             session.Status = SessionStatus.Open;
             session.OpenedAt = now;
             session.Seed = seed;
+            session.Mode = room.Mode;
             session.BoardSize = room.BoardSize;
             session.FreeCenter = room.FreeCenter;
             session.PointsPerMark = room.PointsPerMark;
@@ -118,6 +119,7 @@ public sealed class SessionService(
                 OpenedAt = now,
                 ScheduleId = scheduleId,
                 Seed = seed,
+                Mode = room.Mode,
                 BoardSize = room.BoardSize,
                 FreeCenter = room.FreeCenter,
                 PointsPerMark = room.PointsPerMark,
@@ -211,7 +213,8 @@ public sealed class SessionService(
             return card;
         }
 
-        var layout = CardGenerator.BuildLayout(session.Seed, userId, session.BoardSize, session.FreeCenter);
+        var shuffleKey = session.Mode == RoomMode.Coop ? 0 : userId;
+        var layout = CardGenerator.BuildLayout(session.Seed, shuffleKey, session.BoardSize, session.FreeCenter);
         card = new Card
         {
             SessionId = session.Id,

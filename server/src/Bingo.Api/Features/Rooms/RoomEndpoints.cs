@@ -17,7 +17,8 @@ public static partial class RoomEndpoints
         string? Description,
         int? BoardSize,
         bool? FreeCenter,
-        string? TimeZone);
+        string? TimeZone,
+        string? Mode);
 
     public sealed record UpdateRoomRequest(
         string? Name,
@@ -25,6 +26,7 @@ public static partial class RoomEndpoints
         int? BoardSize,
         bool? FreeCenter,
         string? TimeZone,
+        string? Mode,
         bool? AvoidRepeats,
         bool? AllowSuggestions,
         int? DefaultDurationMinutes,
@@ -47,6 +49,7 @@ public static partial class RoomEndpoints
         group.MapPost("/", CreateRoomAsync);
         group.MapGet("/{roomId:int}", GetRoomAsync);
         group.MapPatch("/{roomId:int}", UpdateRoomAsync);
+        group.MapDelete("/{roomId:int}", DeleteRoomAsync);
         group.MapGet("/{roomId:int}/members", ListMembersAsync);
         group.MapPatch("/{roomId:int}/members/{userId:int}", UpdateMemberAsync);
         group.MapDelete("/{roomId:int}/members/{userId:int}", RemoveMemberAsync);
@@ -128,6 +131,7 @@ public static partial class RoomEndpoints
                     room.Name,
                     room.Slug,
                     room.Description,
+                    mode = room.Mode.ToString(),
                     room.BoardSize,
                     room.FreeCenter,
                     room.TimeZone,
@@ -179,6 +183,12 @@ public static partial class RoomEndpoints
             return Results.BadRequest(new { error = $"Unknown time zone '{tzId}'." });
         }
 
+        var mode = RoomMode.Classic;
+        if (!string.IsNullOrWhiteSpace(req.Mode) && !Enum.TryParse(req.Mode, ignoreCase: true, out mode))
+        {
+            return Results.BadRequest(new { error = "Invalid mode. Use Classic, Lockout, or Coop." });
+        }
+
         var slug = await GenerateUniqueSlugAsync(db, name, ct);
         var now = time.GetUtcNow().UtcDateTime;
 
@@ -187,6 +197,7 @@ public static partial class RoomEndpoints
             Name = name,
             Slug = slug,
             Description = (req.Description ?? "").Trim(),
+            Mode = mode,
             BoardSize = boardSize,
             FreeCenter = req.FreeCenter ?? (boardSize % 2 == 1),
             TimeZone = tzId,
@@ -290,6 +301,16 @@ public static partial class RoomEndpoints
             room.TimeZone = tzId;
         }
 
+        if (req.Mode is not null)
+        {
+            if (!Enum.TryParse<RoomMode>(req.Mode, ignoreCase: true, out var mode))
+            {
+                return Results.BadRequest(new { error = "Invalid mode. Use Classic, Lockout, or Coop." });
+            }
+
+            room.Mode = mode;
+        }
+
         if (req.AvoidRepeats is not null)
         {
             room.AvoidRepeats = req.AvoidRepeats.Value;
@@ -363,6 +384,28 @@ public static partial class RoomEndpoints
         await db.SaveChangesAsync(ct);
         var effectiveRole = access.Membership?.Role ?? RoomRole.Owner;
         return Results.Ok(ToRoomDto(room, effectiveRole));
+    }
+
+    private static async Task<IResult> DeleteRoomAsync(
+        int roomId,
+        BingoDbContext db,
+        ClaimsPrincipal principal,
+        CancellationToken ct)
+    {
+        var access = await RoomAuthorization.GetRoomAccessAsync(db, principal, roomId, ct);
+        if (access is null)
+        {
+            return Results.NotFound();
+        }
+
+        if (!access.IsOwnerOrAdmin)
+        {
+            return Results.Forbid();
+        }
+
+        db.Rooms.Remove(access.Room);
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(new { ok = true });
     }
 
     private static async Task<IResult> ListMembersAsync(
@@ -508,6 +551,7 @@ public static partial class RoomEndpoints
         r.Name,
         r.Slug,
         r.Description,
+        mode = r.Mode.ToString(),
         r.BoardSize,
         r.FreeCenter,
         r.TimeZone,

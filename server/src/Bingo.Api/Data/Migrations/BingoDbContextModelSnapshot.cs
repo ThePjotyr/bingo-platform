@@ -190,6 +190,9 @@ namespace Bingo.Api.Data.Migrations
                     b.Property<bool>("FreeCenter")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("Mode")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(80)
@@ -296,6 +299,9 @@ namespace Bingo.Api.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("FreeCenter")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Mode")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("Number")

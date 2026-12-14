@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
-import type { Invite, RoomDetail, RoomEntry, RoomMember, Schedule, UpcomingOccurrence } from '../../api/types';
+import type { Invite, RoomDetail, RoomEntry, RoomMember, RoomMode, Schedule, UpcomingOccurrence } from '../../api/types';
+import { useAuthStore } from '../../store/authStore';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -11,6 +13,8 @@ interface ManageTabProps {
 }
 
 export function ManageTab({ room, upcoming, onRoomUpdated }: ManageTabProps) {
+  const navigate = useNavigate();
+  const currentUser = useAuthStore((s) => s.user);
   const [entries, setEntries] = useState<RoomEntry[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
@@ -34,6 +38,7 @@ export function ManageTab({ room, upcoming, onRoomUpdated }: ManageTabProps) {
   const [settings, setSettings] = useState({
     name: room.name,
     description: room.description,
+    mode: room.mode,
     boardSize: room.boardSize,
     freeCenter: room.freeCenter,
     timeZone: room.timeZone,
@@ -149,6 +154,20 @@ export function ManageTab({ room, upcoming, onRoomUpdated }: ManageTabProps) {
   };
 
   const isOwner = room.myRole === 'Owner';
+  const canDelete = isOwner || Boolean(currentUser?.isAdmin);
+
+  const handleDeleteRoom = async () => {
+    if (!window.confirm(`Delete "${room.name}" and all its entries, sessions, and history? This cannot be undone.`)) {
+      return;
+    }
+    setError(null);
+    try {
+      await api.deleteRoom(room.id);
+      navigate('/');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to delete room.');
+    }
+  };
   const activeCount = entries.filter((e) => e.status === 'Active').length;
   const suggested = entries.filter((e) => e.status === 'Suggested');
 
@@ -399,6 +418,14 @@ export function ManageTab({ room, upcoming, onRoomUpdated }: ManageTabProps) {
             </select>
           </div>
           <div className="field">
+            <label>Game Mode</label>
+            <select className="select" value={settings.mode} onChange={(e) => setSettings({ ...settings, mode: e.target.value as RoomMode })}>
+              <option value="Classic">Classic — Independent shuffled cards & lines</option>
+              <option value="Lockout">Lockout — First claim locks entry for others</option>
+              <option value="Coop">Co-op — Shared party board & combined lines</option>
+            </select>
+          </div>
+          <div className="field">
             <label>Description</label>
             <input className="input" value={settings.description} onChange={(e) => setSettings({ ...settings, description: e.target.value })} />
           </div>
@@ -430,6 +457,20 @@ export function ManageTab({ room, upcoming, onRoomUpdated }: ManageTabProps) {
           <button type="submit" className="btn btn-primary">Save Settings</button>
         </div>
       </form>
+
+      {canDelete && (
+        <div className="card space-between" style={{ borderColor: 'var(--danger)' }}>
+          <div>
+            <strong style={{ color: '#fda4af' }}>Danger Zone</strong>
+            <p className="muted" style={{ margin: '0.2rem 0 0', fontSize: '0.88rem' }}>
+              Permanently delete this campaign room and all of its entries, sessions, and leaderboard history.
+            </p>
+          </div>
+          <button type="button" className="btn btn-danger" onClick={handleDeleteRoom}>
+            Delete Room
+          </button>
+        </div>
+      )}
     </div>
   );
 }

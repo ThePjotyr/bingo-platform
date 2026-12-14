@@ -66,6 +66,17 @@ export function AdminPage() {
     }
   };
 
+  const deleteRoom = async (r: AdminRoom) => {
+    if (!window.confirm(`Delete room "${r.name}" and all its data?`)) return;
+    setError(null);
+    try {
+      await api.deleteRoom(r.id);
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Delete failed.');
+    }
+  };
+
   return (
     <div className="stack">
       <h1 style={{ margin: 0, fontSize: '1.5rem' }}>Admin</h1>
@@ -115,20 +126,28 @@ export function AdminPage() {
           <thead>
             <tr>
               <th>Room</th>
+              <th>Mode</th>
               <th>Board</th>
               <th>Members</th>
               <th>Entries</th>
               <th>Sessions</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
             {rooms.map((r) => (
               <tr key={r.id}>
                 <td><Link to={`/rooms/${r.id}`}>{r.name}</Link></td>
+                <td><span className="badge">{r.mode}</span></td>
                 <td>{r.boardSize}x{r.boardSize}</td>
                 <td>{r.memberCount}</td>
                 <td>{r.entryCount}</td>
                 <td>{r.sessionCount}</td>
+                <td>
+                  <button type="button" className="btn btn-sm btn-danger" onClick={() => deleteRoom(r)}>
+                    Delete
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>

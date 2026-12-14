@@ -23,12 +23,20 @@ public enum RoomRole
     Owner = 2,
 }
 
+public enum RoomMode
+{
+    Classic = 0,
+    Lockout = 1,
+    Coop = 2,
+}
+
 public sealed class Room
 {
     public int Id { get; set; }
     public required string Name { get; set; }
     public required string Slug { get; set; }
     public string Description { get; set; } = "";
+    public RoomMode Mode { get; set; } = RoomMode.Classic;
     public int BoardSize { get; set; } = 5;
     public bool FreeCenter { get; set; } = true;
     public required string TimeZone { get; set; }
@@ -139,6 +147,7 @@ public sealed class Session
     public DateTime? ClosedAt { get; set; }
     public int? ScheduleId { get; set; }
     public long Seed { get; set; }
+    public RoomMode Mode { get; set; } = RoomMode.Classic;
 
     public int BoardSize { get; set; }
     public bool FreeCenter { get; set; }

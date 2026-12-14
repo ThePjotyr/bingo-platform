@@ -8,6 +8,7 @@ import type {
   RoomEntry,
   RoomMember,
   RoomSummary,
+  RoomMode,
   Schedule,
   SessionDetail,
   SessionListItem,
@@ -82,11 +83,12 @@ export const api = {
     ),
 
   listRooms: () => request<RoomSummary[]>('/api/rooms'),
-  createRoom: (payload: { name: string; description?: string; boardSize?: number; freeCenter?: boolean; timeZone?: string }) =>
+  createRoom: (payload: { name: string; description?: string; boardSize?: number; freeCenter?: boolean; timeZone?: string; mode?: RoomMode }) =>
     request<RoomDetail>('/api/rooms', { method: 'POST', body: JSON.stringify(payload) }),
   getRoom: (roomId: number) => request<RoomDetail>(`/api/rooms/${roomId}`),
   updateRoom: (roomId: number, payload: Partial<Omit<RoomDetail, 'id' | 'slug' | 'createdAt' | 'myRole'>>) =>
     request<RoomDetail>(`/api/rooms/${roomId}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteRoom: (roomId: number) => request<{ ok: boolean }>(`/api/rooms/${roomId}`, { method: 'DELETE' }),
 
   listMembers: (roomId: number) => request<RoomMember[]>(`/api/rooms/${roomId}/members`),
   updateMemberRole: (roomId: number, userId: number, role: string) =>

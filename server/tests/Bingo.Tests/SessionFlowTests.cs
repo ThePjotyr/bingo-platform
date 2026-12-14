@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Bingo.Api.Game;
@@ -88,5 +89,99 @@ public sealed class SessionFlowTests
         // Global leaderboard scoped to shared rooms
         var globalLb = await alice.GetFromJsonAsync<JsonElement[]>("/api/leaderboard");
         Assert.Equal(3, globalLb!.Length);
+    }
+
+    [Fact]
+    public async Task LockoutMode_FirstClaimLocksEntry_UntilGmRejects()
+    {
+        await using var factory = new TestWebAppFactory();
+        await factory.SeedUserAsync("gm", "Password123!", isAdmin: true);
+        var gm = await factory.LoginAsync("gm", "Password123!");
+
+        var room = await (await gm.PostAsJsonAsync("/api/rooms", new { name = "Lockout Room", mode = "Lockout", boardSize = 3, freeCenter = true })).Content.ReadFromJsonAsync<JsonElement>();
+        var roomId = room.GetProperty("id").GetInt32();
+        Assert.Equal("Lockout", room.GetProperty("mode").GetString());
+
+        var lines = string.Join('\n', Enumerable.Range(1, 10).Select(i => $"Event {i}"));
+        (await gm.PostAsJsonAsync($"/api/rooms/{roomId}/entries/bulk", new { lines })).EnsureSuccessStatusCode();
+        var inv = (await (await gm.PostAsJsonAsync($"/api/rooms/{roomId}/invites", new { })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
+
+        var alice = factory.CreateApiClient();
+        (await alice.PostAsJsonAsync("/api/auth/register", new { username = "alice", password = "Password123!", displayName = "Alice", inviteCode = inv })).EnsureSuccessStatusCode();
+        var bob = factory.CreateApiClient();
+        (await bob.PostAsJsonAsync("/api/auth/register", new { username = "bob", password = "Password123!", displayName = "Bob", inviteCode = inv })).EnsureSuccessStatusCode();
+
+        var sessionId = (await (await gm.PostAsJsonAsync($"/api/rooms/{roomId}/sessions", new { openNow = true })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+
+        // Alice claims entry 0
+        var aliceMark = await (await alice.PostAsync($"/api/sessions/{sessionId}/marks/0", null)).Content.ReadFromJsonAsync<JsonElement>();
+        var markId = aliceMark.GetProperty("id").GetInt32();
+
+        // Bob tries to claim entry 0 -> 409 Conflict
+        var bobTry = await bob.PostAsync($"/api/sessions/{sessionId}/marks/0", null);
+        Assert.Equal(HttpStatusCode.Conflict, bobTry.StatusCode);
+
+        // GM rejects Alice's mark -> Bob can now claim entry 0
+        (await gm.PostAsync($"/api/sessions/{sessionId}/marks/{markId}/reject", null)).EnsureSuccessStatusCode();
+        (await bob.PostAsync($"/api/sessions/{sessionId}/marks/0", null)).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task CoopMode_SharedLayoutAndPartyLines()
+    {
+        await using var factory = new TestWebAppFactory();
+        await factory.SeedUserAsync("gm", "Password123!", isAdmin: true);
+        var gm = await factory.LoginAsync("gm", "Password123!");
+
+        var room = await (await gm.PostAsJsonAsync("/api/rooms", new { name = "Coop Room", mode = "Coop", boardSize = 3, freeCenter = true })).Content.ReadFromJsonAsync<JsonElement>();
+        var roomId = room.GetProperty("id").GetInt32();
+
+        var lines = string.Join('\n', Enumerable.Range(1, 10).Select(i => $"Event {i}"));
+        (await gm.PostAsJsonAsync($"/api/rooms/{roomId}/entries/bulk", new { lines })).EnsureSuccessStatusCode();
+        var inv = (await (await gm.PostAsJsonAsync($"/api/rooms/{roomId}/invites", new { })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
+
+        var alice = factory.CreateApiClient();
+        (await alice.PostAsJsonAsync("/api/auth/register", new { username = "alice", password = "Password123!", displayName = "Alice", inviteCode = inv })).EnsureSuccessStatusCode();
+        var bob = factory.CreateApiClient();
+        (await bob.PostAsJsonAsync("/api/auth/register", new { username = "bob", password = "Password123!", displayName = "Bob", inviteCode = inv })).EnsureSuccessStatusCode();
+
+        var sessionId = (await (await gm.PostAsJsonAsync($"/api/rooms/{roomId}/sessions", new { openNow = true })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+
+        var aLayout = (await alice.GetFromJsonAsync<JsonElement>($"/api/sessions/{sessionId}")).GetProperty("myCard").EnumerateArray().Select(e => e.GetInt32()).ToArray();
+        var bLayout = (await bob.GetFromJsonAsync<JsonElement>($"/api/sessions/{sessionId}")).GetProperty("myCard").EnumerateArray().Select(e => e.GetInt32()).ToArray();
+        Assert.Equal(aLayout, bLayout);
+
+        // Alice marks cells 0 & 1; Bob completes row 0 with cell 2
+        (await alice.PostAsync($"/api/sessions/{sessionId}/marks/{aLayout[0]}", null)).EnsureSuccessStatusCode();
+        factory.FakeTime.Advance(TimeSpan.FromSeconds(5));
+        (await alice.PostAsync($"/api/sessions/{sessionId}/marks/{aLayout[1]}", null)).EnsureSuccessStatusCode();
+        factory.FakeTime.Advance(TimeSpan.FromSeconds(5));
+        (await bob.PostAsync($"/api/sessions/{sessionId}/marks/{bLayout[2]}", null)).EnsureSuccessStatusCode();
+
+        var detail = await alice.GetFromJsonAsync<JsonElement>($"/api/sessions/{sessionId}");
+        var standings = detail.GetProperty("standings").EnumerateArray().ToList();
+        Assert.Equal("bob", standings[0].GetProperty("username").GetString());
+        Assert.Equal(16, standings[0].GetProperty("points").GetInt32());
+        Assert.Equal("alice", standings[1].GetProperty("username").GetString());
+        Assert.Equal(7, standings[1].GetProperty("points").GetInt32());
+    }
+
+    [Fact]
+    public async Task DeleteRoom_OwnerCanDelete_PlayerForbidden()
+    {
+        await using var factory = new TestWebAppFactory();
+        await factory.SeedUserAsync("gm", "Password123!", isAdmin: true);
+        var gm = await factory.LoginAsync("gm", "Password123!");
+
+        var room = await (await gm.PostAsJsonAsync("/api/rooms", new { name = "Temp Room" })).Content.ReadFromJsonAsync<JsonElement>();
+        var roomId = room.GetProperty("id").GetInt32();
+        var inv = (await (await gm.PostAsJsonAsync($"/api/rooms/{roomId}/invites", new { })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
+
+        var player = factory.CreateApiClient();
+        (await player.PostAsJsonAsync("/api/auth/register", new { username = "player1", password = "Password123!", displayName = "P1", inviteCode = inv })).EnsureSuccessStatusCode();
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await player.DeleteAsync($"/api/rooms/{roomId}")).StatusCode);
+        (await gm.DeleteAsync($"/api/rooms/{roomId}")).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.NotFound, (await gm.GetAsync($"/api/rooms/{roomId}")).StatusCode);
     }
 }

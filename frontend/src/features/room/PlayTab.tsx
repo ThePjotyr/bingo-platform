@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../../api/client';
 import type { RoomDetail, SessionDetail, UpcomingOccurrence } from '../../api/types';
 import { BingoCard } from '../../components/BingoCard';
+import { useAuthStore } from '../../store/authStore';
 
 interface PlayTabProps {
   room: RoomDetail;
@@ -13,6 +14,7 @@ interface PlayTabProps {
 }
 
 export function PlayTab({ room, session, upcoming, bingoBanner, isGm, onRefresh }: PlayTabProps) {
+  const currentUser = useAuthStore((s) => s.user);
   const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [suggestText, setSuggestText] = useState('');
@@ -163,6 +165,7 @@ export function PlayTab({ room, session, upcoming, bingoBanner, isGm, onRefresh 
         <div>
           <strong style={{ fontSize: '1.1rem' }}>{session.session.title}</strong>
           <span className="badge badge-open" style={{ marginLeft: '0.6rem' }}>Open</span>
+          <span className="badge badge-accent" style={{ marginLeft: '0.4rem' }}>{session.session.mode}</span>
           {minsLeft !== null && (
             <span className="muted" style={{ marginLeft: '0.75rem', fontSize: '0.88rem' }}>
               Closes in {Math.floor(minsLeft / 60)}h {minsLeft % 60}m
@@ -185,6 +188,9 @@ export function PlayTab({ room, session, upcoming, bingoBanner, isGm, onRefresh 
               entries={session.entries}
               marks={session.myMarks}
               interactive={session.session.status === 'Open'}
+              mode={session.session.mode}
+              claims={session.claims}
+              {...(currentUser ? { currentUserId: currentUser.id } : {})}
               onToggle={handleToggle}
             />
           )}

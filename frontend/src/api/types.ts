@@ -1,4 +1,5 @@
 export type RoomRole = 'Player' | 'GameMaster' | 'Owner';
+export type RoomMode = 'Classic' | 'Lockout' | 'Coop';
 export type EntryStatus = 'Active' | 'Suggested' | 'Retired';
 export type SessionStatus = 'Scheduled' | 'Open' | 'Closed' | 'Cancelled';
 
@@ -15,6 +16,7 @@ export interface RoomSummary {
   name: string;
   slug: string;
   description: string;
+  mode: RoomMode;
   boardSize: number;
   freeCenter: boolean;
   timeZone: string;
@@ -35,6 +37,7 @@ export interface RoomDetail {
   name: string;
   slug: string;
   description: string;
+  mode: RoomMode;
   boardSize: number;
   freeCenter: boolean;
   timeZone: string;
@@ -155,6 +158,7 @@ export interface SessionDetail {
     number: number;
     title: string;
     status: SessionStatus;
+    mode: RoomMode;
     startsAt: string;
     closesAt: string | null;
     openedAt: string | null;
@@ -169,6 +173,7 @@ export interface SessionDetail {
   entries: SessionEntryItem[];
   myCard: number[] | null;
   myMarks: MarkItem[];
+  claims: { entryIndex: number; userId: number; displayName: string; markId: number }[];
   standings: StandingItem[];
   feed: FeedItem[];
 }
@@ -210,6 +215,7 @@ export interface AdminRoom {
   id: number;
   name: string;
   slug: string;
+  mode: RoomMode;
   boardSize: number;
   freeCenter: boolean;
   timeZone: string;
