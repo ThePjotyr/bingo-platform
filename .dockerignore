@@ -1,0 +1,17 @@
+.git
+.github
+**/bin
+**/obj
+**/node_modules
+**/dist
+**/.vite
+**/TestResults
+server/tests
+data
+backups
+dist-pelican
+publish
+*.md
+!deploy/pelican/README.md
+.env
+.env.*
