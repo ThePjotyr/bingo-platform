@@ -184,4 +184,43 @@ public sealed class SessionFlowTests
         (await gm.DeleteAsync($"/api/rooms/{roomId}")).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.NotFound, (await gm.GetAsync($"/api/rooms/{roomId}")).StatusCode);
     }
+
+    [Fact]
+    public async Task ClearHistory_DeletesClosedSessionsAndResetsLeaderboard()
+    {
+        await using var factory = new TestWebAppFactory();
+        await factory.SeedUserAsync("gm", "Password123!", isAdmin: true);
+        var gm = await factory.LoginAsync("gm", "Password123!");
+
+        var room = await (await gm.PostAsJsonAsync("/api/rooms", new { name = "History Room", boardSize = 3, freeCenter = true })).Content.ReadFromJsonAsync<JsonElement>();
+        var roomId = room.GetProperty("id").GetInt32();
+        var lines = string.Join('\n', Enumerable.Range(1, 10).Select(i => $"Event {i}"));
+        (await gm.PostAsJsonAsync($"/api/rooms/{roomId}/entries/bulk", new { lines })).EnsureSuccessStatusCode();
+        var inv = (await (await gm.PostAsJsonAsync($"/api/rooms/{roomId}/invites", new { })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
+
+        var player = factory.CreateApiClient();
+        (await player.PostAsJsonAsync("/api/auth/register", new { username = "player1", password = "Password123!", displayName = "P1", inviteCode = inv })).EnsureSuccessStatusCode();
+
+        // Open and close two sessions
+        var s1 = (await (await gm.PostAsJsonAsync($"/api/rooms/{roomId}/sessions", new { openNow = true })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        (await player.PostAsync($"/api/sessions/{s1}/marks/0", null)).EnsureSuccessStatusCode();
+        (await gm.PostAsync($"/api/sessions/{s1}/close", null)).EnsureSuccessStatusCode();
+
+        var s2 = (await (await gm.PostAsJsonAsync($"/api/rooms/{roomId}/sessions", new { openNow = true })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        (await player.PostAsync($"/api/sessions/{s2}/marks/0", null)).EnsureSuccessStatusCode();
+        (await gm.PostAsync($"/api/sessions/{s2}/close", null)).EnsureSuccessStatusCode();
+
+        // Player cannot delete a session or clear history
+        Assert.Equal(HttpStatusCode.Forbidden, (await player.DeleteAsync($"/api/sessions/{s1}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await player.DeleteAsync($"/api/rooms/{roomId}/sessions")).StatusCode);
+
+        // GM deletes session 1, then clears remaining history
+        (await gm.DeleteAsync($"/api/sessions/{s1}")).EnsureSuccessStatusCode();
+        Assert.Single((await gm.GetFromJsonAsync<JsonElement[]>($"/api/rooms/{roomId}/sessions"))!);
+
+        var cleared = await (await gm.DeleteAsync($"/api/rooms/{roomId}/sessions")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(1, cleared.GetProperty("deleted").GetInt32());
+        Assert.Empty((await gm.GetFromJsonAsync<JsonElement[]>($"/api/rooms/{roomId}/sessions"))!);
+        Assert.Empty((await gm.GetFromJsonAsync<JsonElement[]>($"/api/rooms/{roomId}/leaderboard?range=all"))!);
+    }
 }

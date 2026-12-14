@@ -156,6 +156,21 @@ export function ManageTab({ room, upcoming, onRoomUpdated }: ManageTabProps) {
   const isOwner = room.myRole === 'Owner';
   const canDelete = isOwner || Boolean(currentUser?.isAdmin);
 
+  const handleClearHistory = async () => {
+    if (!window.confirm(`Clear all closed/cancelled sessions and leaderboard results for "${room.name}"?`)) {
+      return;
+    }
+    setError(null);
+    setInfo(null);
+    try {
+      const res = await api.clearRoomHistory(room.id);
+      await onRoomUpdated();
+      setInfo(`Cleared ${res.deleted} session(s) from history.`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to clear history.');
+    }
+  };
+
   const handleDeleteRoom = async () => {
     if (!window.confirm(`Delete "${room.name}" and all its entries, sessions, and history? This cannot be undone.`)) {
       return;
@@ -458,19 +473,33 @@ export function ManageTab({ room, upcoming, onRoomUpdated }: ManageTabProps) {
         </div>
       </form>
 
-      {canDelete && (
-        <div className="card space-between" style={{ borderColor: 'var(--danger)' }}>
+      <div className="card stack" style={{ borderColor: 'var(--danger)' }}>
+        <div className="space-between">
           <div>
-            <strong style={{ color: '#fda4af' }}>Danger Zone</strong>
+            <strong style={{ color: '#fda4af' }}>Clear Game History</strong>
             <p className="muted" style={{ margin: '0.2rem 0 0', fontSize: '0.88rem' }}>
-              Permanently delete this campaign room and all of its entries, sessions, and leaderboard history.
+              Delete all closed and cancelled sessions for this room and reset its leaderboard.
             </p>
           </div>
-          <button type="button" className="btn btn-danger" onClick={handleDeleteRoom}>
-            Delete Room
+          <button type="button" className="btn btn-danger" onClick={handleClearHistory}>
+            Clear History
           </button>
         </div>
-      )}
+
+        {canDelete && (
+          <div className="space-between" style={{ borderTop: '1px solid var(--border)', paddingTop: '0.9rem' }}>
+            <div>
+              <strong style={{ color: '#fda4af' }}>Delete Campaign Room</strong>
+              <p className="muted" style={{ margin: '0.2rem 0 0', fontSize: '0.88rem' }}>
+                Permanently delete this campaign room and all of its entries, sessions, and leaderboard history.
+              </p>
+            </div>
+            <button type="button" className="btn btn-danger" onClick={handleDeleteRoom}>
+              Delete Room
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

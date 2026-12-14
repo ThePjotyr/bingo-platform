@@ -148,7 +148,7 @@ export function RoomPage() {
         />
       )}
       {tab === 'leaderboard' && <LeaderboardTab roomId={room.id} />}
-      {tab === 'history' && <HistoryTab roomId={room.id} />}
+      {tab === 'history' && <HistoryTab roomId={room.id} isGm={isGm} />}
       {tab === 'manage' && isGm && (
         <ManageTab room={room} upcoming={upcoming} onRoomUpdated={loadRoomState} />
       )}

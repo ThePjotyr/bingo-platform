@@ -42,13 +42,15 @@ public static class ConsoleCommands
                 return await HandleInviteAsync(db, time, args[1..]);
             case "session":
                 return await HandleSessionAsync(sp, db, args[1..]);
+            case "history":
+                return await HandleHistoryAsync(db, args[1..]);
             default:
                 Console.Error.WriteLine($"Unknown command '{args[0]}'. Run 'help' for usage.");
                 return 2;
         }
     }
 
-    private static void PrintHelp()
+    public static void PrintHelp()
     {
         Console.WriteLine("""
             Bingo Console Commands:
@@ -62,6 +64,7 @@ public static class ConsoleCommands
               invite create <room-slug> [--uses N] [--days N] Create a room invite code
               session open <room-slug>                        Open a session now
               session close <room-slug>                       Close the open session
+              history clear <room-slug|--all> [--include-open] Clear past sessions & results
             """);
     }
 
@@ -277,6 +280,42 @@ public static class ConsoleCommands
 
         Console.Error.WriteLine($"Unknown session subcommand '{sub}'.");
         return 2;
+    }
+
+    private static async Task<int> HandleHistoryAsync(BingoDbContext db, string[] args)
+    {
+        if (args.Length < 2 || !string.Equals(args[0], "clear", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.Error.WriteLine("Usage: history clear <room-slug|--all> [--include-open]");
+            return 2;
+        }
+
+        var target = args[1].Trim().ToLowerInvariant();
+        var includeOpen = args.Contains("--include-open");
+
+        IQueryable<Session> query = db.Sessions;
+        if (target != "--all")
+        {
+            var room = await db.Rooms.FirstOrDefaultAsync(r => r.Slug == target);
+            if (room is null)
+            {
+                Console.Error.WriteLine($"Room '{target}' not found.");
+                return 1;
+            }
+
+            query = query.Where(s => s.RoomId == room.Id);
+        }
+
+        if (!includeOpen)
+        {
+            query = query.Where(s => s.Status == SessionStatus.Closed || s.Status == SessionStatus.Cancelled);
+        }
+
+        var sessions = await query.ToListAsync();
+        db.Sessions.RemoveRange(sessions);
+        await db.SaveChangesAsync();
+        Console.WriteLine($"Deleted {sessions.Count} session(s).");
+        return 0;
     }
 
     private static string? ReadOption(string[] args, string name)

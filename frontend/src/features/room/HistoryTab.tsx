@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { api } from '../../api/client';
+import { api, ApiError } from '../../api/client';
 import type { PlayerCardView, SessionDetail, SessionListItem } from '../../api/types';
 import { BingoCard } from '../../components/BingoCard';
 
-export function HistoryTab({ roomId }: { roomId: number }) {
+export function HistoryTab({ roomId, isGm }: { roomId: number; isGm: boolean }) {
   const [sessions, setSessions] = useState<SessionListItem[]>([]);
   const [selected, setSelected] = useState<SessionDetail | null>(null);
   const [playerCard, setPlayerCard] = useState<PlayerCardView | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     api.listSessions(roomId).then(setSessions);
@@ -23,8 +24,23 @@ export function HistoryTab({ roomId }: { roomId: number }) {
     setPlayerCard(view);
   };
 
+  const handleDeleteSession = async (s: SessionListItem) => {
+    if (!window.confirm(`Delete "${s.title}" and its results from history?`)) return;
+    setError(null);
+    try {
+      await api.deleteSession(s.id);
+      setSessions((prev) => prev.filter((item) => item.id !== s.id));
+      if (selected?.session.id === s.id) {
+        setSelected(null);
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to delete session.');
+    }
+  };
+
   return (
     <div className="stack">
+      {error && <div className="error-box">{error}</div>}
       <div className="card stack">
         <h3 style={{ margin: 0 }}>Session History</h3>
         {sessions.length === 0 ? (
@@ -48,9 +64,16 @@ export function HistoryTab({ roomId }: { roomId: number }) {
                   <td className="muted">{new Date(s.openedAt ?? s.startsAt).toLocaleString()}</td>
                   <td>{s.winner ?? '—'}</td>
                   <td>
-                    <button type="button" className="btn btn-sm" onClick={() => openSessionDetail(s.id)}>
-                      View
-                    </button>
+                    <div className="row">
+                      <button type="button" className="btn btn-sm" onClick={() => openSessionDetail(s.id)}>
+                        View
+                      </button>
+                      {isGm && (
+                        <button type="button" className="btn btn-sm btn-danger" onClick={() => handleDeleteSession(s)}>
+                          Delete
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

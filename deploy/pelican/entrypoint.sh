@@ -196,7 +196,7 @@ fi
 
 # Back up existing database before starting/migrating.
 if [[ -f "${DATA_DIR}/bingo.db" ]]; then
-  dotnet "${APP_DIR}/api/Bingo.Api.dll" cli backup >/dev/null 2>&1 || true
+  dotnet "${APP_DIR}/api/Bingo.Api.dll" cli backup --contentRoot "${APP_DIR}/api" >/dev/null 2>&1 || true
 fi
 
 API_PID=""
@@ -204,6 +204,7 @@ SHUTTING_DOWN=0
 
 start_api() {
   export ASPNETCORE_ENVIRONMENT="Production"
+  export ASPNETCORE_HTTP_PORTS=""
   export ASPNETCORE_URLS="http://0.0.0.0:${SERVER_PORT}"
   export BINGO_DATA_DIR="${DATA_DIR}"
   dotnet "${APP_DIR}/api/Bingo.Api.dll" --contentRoot "${APP_DIR}/api" &
@@ -263,7 +264,7 @@ while [[ "${SHUTTING_DOWN}" == "0" ]]; do
       start_api
     else
       # shellcheck disable=SC2086
-      dotnet "${APP_DIR}/api/Bingo.Api.dll" cli ${trimmed} || true
+      dotnet "${APP_DIR}/api/Bingo.Api.dll" cli ${trimmed} --contentRoot "${APP_DIR}/api" || true
     fi
   else
     rc=$?

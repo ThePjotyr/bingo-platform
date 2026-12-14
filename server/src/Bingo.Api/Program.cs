@@ -39,6 +39,12 @@ builder.Services.Configure<BingoOptions>(o =>
 var isTesting = builder.Environment.IsEnvironment("Testing");
 var isCliMode = args.Length > 0 && string.Equals(args[0], "cli", StringComparison.OrdinalIgnoreCase);
 
+if (isCliMode && (args.Length == 1 || args[1] is "help" or "--help" or "-h"))
+{
+    ConsoleCommands.PrintHelp();
+    return;
+}
+
 if (!isTesting)
 {
     Directory.CreateDirectory(bingoOptions.DataDir);
@@ -51,7 +57,7 @@ if (!isTesting)
 
     var dbPath = Path.Combine(bingoOptions.DataDir, "bingo.db");
     builder.Services.AddDbContext<BingoDbContext>(o =>
-        o.UseSqlite($"Data Source={dbPath}"));
+        o.UseSqlite($"Data Source={dbPath}", s => s.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
 }
 
 builder.Services.AddSingleton(TimeProvider.System);

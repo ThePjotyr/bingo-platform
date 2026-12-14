@@ -18,10 +18,12 @@ public static class SessionEndpoints
         app.MapGet("/api/rooms/{roomId:int}/sessions", ListSessionsAsync).RequireAuthorization();
         app.MapGet("/api/rooms/{roomId:int}/sessions/current", GetCurrentSessionAsync).RequireAuthorization();
         app.MapPost("/api/rooms/{roomId:int}/sessions", CreateSessionAsync).RequireAuthorization();
+        app.MapDelete("/api/rooms/{roomId:int}/sessions", ClearHistoryAsync).RequireAuthorization();
 
         app.MapPost("/api/sessions/{sessionId:int}/open", OpenScheduledAsync).RequireAuthorization();
         app.MapPost("/api/sessions/{sessionId:int}/close", CloseAsync).RequireAuthorization();
         app.MapPost("/api/sessions/{sessionId:int}/cancel", CancelScheduledAsync).RequireAuthorization();
+        app.MapDelete("/api/sessions/{sessionId:int}", DeleteSessionAsync).RequireAuthorization();
 
         app.MapGet("/api/sessions/{sessionId:int}", GetSessionDetailAsync).RequireAuthorization();
         app.MapGet("/api/sessions/{sessionId:int}/cards/{userId:int}", GetPlayerCardAsync).RequireAuthorization();
@@ -277,6 +279,88 @@ public static class SessionEndpoints
         session.Status = SessionStatus.Cancelled;
         await db.SaveChangesAsync(ct);
         return Results.Ok(new { id = session.Id, status = session.Status.ToString() });
+    }
+
+    private static async Task<IResult> ClearHistoryAsync(
+        int roomId,
+        bool? includeOpen,
+        BingoDbContext db,
+        IHubContext<RoomHub> hub,
+        ClaimsPrincipal principal,
+        CancellationToken ct)
+    {
+        var access = await RoomAuthorization.GetRoomAccessAsync(db, principal, roomId, ct);
+        if (access is null)
+        {
+            return Results.NotFound();
+        }
+
+        if (!access.IsGmOrAbove)
+        {
+            return Results.Forbid();
+        }
+
+        var includeActive = includeOpen == true && access.IsOwnerOrAdmin;
+        var targets = await db.Sessions
+            .Where(s => s.RoomId == roomId &&
+                        (includeActive || s.Status == SessionStatus.Closed || s.Status == SessionStatus.Cancelled))
+            .ToListAsync(ct);
+
+        if (targets.Count > 0)
+        {
+            db.Sessions.RemoveRange(targets);
+            await db.SaveChangesAsync(ct);
+
+            var group = RoomHub.RoomGroup(roomId);
+            await hub.Clients.Group(group).SendAsync("SessionClosed", new { roomId, sessionId = 0 }, ct);
+            await hub.Clients.Group(group).SendAsync("LeaderboardUpdated", new { roomId, sessionId = 0 }, ct);
+        }
+
+        return Results.Ok(new { deleted = targets.Count });
+    }
+
+    private static async Task<IResult> DeleteSessionAsync(
+        int sessionId,
+        BingoDbContext db,
+        IHubContext<RoomHub> hub,
+        ClaimsPrincipal principal,
+        CancellationToken ct)
+    {
+        var session = await db.Sessions.FirstOrDefaultAsync(s => s.Id == sessionId, ct);
+        if (session is null)
+        {
+            return Results.NotFound();
+        }
+
+        var access = await RoomAuthorization.GetRoomAccessAsync(db, principal, session.RoomId, ct);
+        if (access is null)
+        {
+            return Results.NotFound();
+        }
+
+        if (!access.IsGmOrAbove)
+        {
+            return Results.Forbid();
+        }
+
+        if (session.Status == SessionStatus.Open && !access.IsOwnerOrAdmin)
+        {
+            return Results.Forbid();
+        }
+
+        var wasOpen = session.Status == SessionStatus.Open;
+        var roomId = session.RoomId;
+        db.Sessions.Remove(session);
+        await db.SaveChangesAsync(ct);
+
+        var group = RoomHub.RoomGroup(roomId);
+        if (wasOpen)
+        {
+            await hub.Clients.Group(group).SendAsync("SessionClosed", new { roomId, sessionId }, ct);
+        }
+
+        await hub.Clients.Group(group).SendAsync("LeaderboardUpdated", new { roomId, sessionId }, ct);
+        return Results.Ok(new { ok = true });
     }
 
     private static async Task<IResult> GetSessionDetailAsync(

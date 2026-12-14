@@ -130,6 +130,10 @@ export const api = {
   getUpcoming: (roomId: number) => request<UpcomingOccurrence[]>(`/api/rooms/${roomId}/upcoming`),
 
   listSessions: (roomId: number) => request<SessionListItem[]>(`/api/rooms/${roomId}/sessions`),
+  clearRoomHistory: (roomId: number, includeOpen = false) =>
+    request<{ deleted: number }>(`/api/rooms/${roomId}/sessions?includeOpen=${includeOpen}`, { method: 'DELETE' }),
+  deleteSession: (sessionId: number) =>
+    request<{ ok: boolean }>(`/api/sessions/${sessionId}`, { method: 'DELETE' }),
   getCurrentSession: (roomId: number) =>
     request<{ session: { id: number; number: number; title: string; closesAt: string | null } | null }>(
       `/api/rooms/${roomId}/sessions/current`,
