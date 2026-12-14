@@ -39,7 +39,7 @@ RUN case "${TARGETARCH}" in \
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS runtime
 
-RUN apk add --no-cache bash curl tar tzdata icu-libs \
+RUN apk add --no-cache bash curl jq tar tzdata icu-libs \
     && mkdir -p /opt/bingo/api /home/container/data /home/container/backups
 
 COPY --from=api-build /app/publish /opt/bingo/api

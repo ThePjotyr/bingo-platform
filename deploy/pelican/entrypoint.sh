@@ -98,20 +98,16 @@ run_self_update() {
     local asset_name="bingo-pelican-linux-${arch}.tar.gz"
     local sha_name="${asset_name}.sha256"
     local tag_name
-    tag_name="$(tr -d '\n' < "${json_file}" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+    tag_name="$(jq -r '.tag_name // empty' "${json_file}")"
 
     local url_field="browser_download_url"
     if [[ -n "${token}" ]]; then
       url_field="url"
     fi
 
-    resolved_url="$(grep -oE "\"${url_field}\"[[:space:]]*:[[:space:]]*\"[^\"]*${asset_name}[^\"]*\"" "${json_file}" | head -n 1 | cut -d'"' -f4 || true)"
-    if [[ -z "${resolved_url}" && -n "${token}" ]]; then
-      # GitHub API asset `url` does not contain the filename; match asset block with name
-      resolved_url="$(tr '{}' '\n' < "${json_file}" | grep "\"name\"[[:space:]]*:[[:space:]]*\"${asset_name}\"" | sed -n 's/.*"url"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1 || true)"
-    fi
+    resolved_url="$(jq -r --arg name "${asset_name}" --arg field "${url_field}" '.assets[]? | select(.name == $name) | .[$field] // empty' "${json_file}" | head -n 1)"
     local sha_url
-    sha_url="$(tr '{}' '\n' < "${json_file}" | grep "\"name\"[[:space:]]*:[[:space:]]*\"${sha_name}\"" | sed -n "s/.*\"${url_field}\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -n 1 || true)"
+    sha_url="$(jq -r --arg name "${sha_name}" --arg field "${url_field}" '.assets[]? | select(.name == $name) | .[$field] // empty' "${json_file}" | head -n 1)"
     rm -f "${json_file}"
 
     if [[ -z "${resolved_url}" ]]; then
@@ -119,6 +115,12 @@ run_self_update() {
       return 0
     fi
     resolved_ver="${tag_name}"
+
+    local release_sha="${resolved_ver##*-}"
+    if [[ ! -d "${APP_OVERRIDE_DIR}" && -n "${release_sha}" && "${IMAGE_BUILD_ID}" == "${release_sha}"* ]]; then
+      echo "[bingo] Self-update: image bundle (${IMAGE_BUILD_ID:0:7}) already matches latest release '${resolved_ver}'."
+      return 0
+    fi
 
     if [[ -n "${sha_url}" && -z "${resolved_sha}" ]]; then
       local sha_file="/tmp/bingo-update.sha256"
