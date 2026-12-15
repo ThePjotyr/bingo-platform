@@ -14,7 +14,7 @@ ARG TARGETARCH
 WORKDIR /src/server
 COPY server/global.json server/Directory.Build.props server/Directory.Packages.props server/Bingo.slnx ./
 COPY server/src/Bingo.Api/Bingo.Api.csproj src/Bingo.Api/
-RUN --mount=type=cache,target=/root/.nuget/packages \
+RUN --mount=type=cache,id=nuget-${TARGETARCH},sharing=locked,target=/root/.nuget/packages \
     case "${TARGETARCH}" in \
       arm64) RID="linux-musl-arm64" ;; \
       amd64) RID="linux-musl-x64" ;; \
@@ -24,7 +24,7 @@ RUN --mount=type=cache,target=/root/.nuget/packages \
 
 COPY server/src/ src/
 
-RUN --mount=type=cache,target=/root/.nuget/packages \
+RUN --mount=type=cache,id=nuget-${TARGETARCH},sharing=locked,target=/root/.nuget/packages \
     case "${TARGETARCH}" in \
       arm64) RID="linux-musl-arm64" ;; \
       amd64) RID="linux-musl-x64" ;; \
