@@ -101,4 +101,28 @@ public sealed class AuthAndInvitesTests
         var updated = await adminRes.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("ThePjotyr", updated.GetProperty("displayName").GetString());
     }
+
+    [Fact]
+    public async Task Admin_CanDeleteUser_CannotDeleteSelf()
+    {
+        await using var factory = new TestWebAppFactory();
+        var adminUser = await factory.SeedUserAsync("admin", "Password123!", isAdmin: true);
+        var playerUser = await factory.SeedUserAsync("player", "Password123!", isAdmin: false);
+
+        var admin = await factory.LoginAsync("admin", "Password123!");
+        var player = await factory.LoginAsync("player", "Password123!");
+
+        // Non-admin cannot delete users
+        Assert.Equal(HttpStatusCode.Forbidden, (await player.DeleteAsync($"/api/admin/users/{adminUser.Id}")).StatusCode);
+
+        // Admin cannot delete themselves
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.DeleteAsync($"/api/admin/users/{adminUser.Id}")).StatusCode);
+
+        // Admin deletes player
+        (await admin.DeleteAsync($"/api/admin/users/{playerUser.Id}")).EnsureSuccessStatusCode();
+
+        var users = await admin.GetFromJsonAsync<JsonElement[]>("/api/admin/users");
+        Assert.DoesNotContain(users!, u => u.GetProperty("id").GetInt32() == playerUser.Id);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await player.GetAsync("/api/auth/me")).StatusCode);
+    }
 }

@@ -7,14 +7,15 @@ COPY frontend/package.json frontend/package-lock.json* ./
 RUN --mount=type=cache,target=/root/.npm \
     if [ -f package-lock.json ]; then npm ci; else npm install; fi
 COPY frontend/ ./
-RUN npm run build
+RUN npx vite build
 
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS api-build
 ARG TARGETARCH
 WORKDIR /src/server
 COPY server/global.json server/Directory.Build.props server/Directory.Packages.props server/Bingo.slnx ./
 COPY server/src/Bingo.Api/Bingo.Api.csproj src/Bingo.Api/
-RUN case "${TARGETARCH}" in \
+RUN --mount=type=cache,target=/root/.nuget/packages \
+    case "${TARGETARCH}" in \
       arm64) RID="linux-musl-arm64" ;; \
       amd64) RID="linux-musl-x64" ;; \
       *)     RID="linux-musl-${TARGETARCH}" ;; \
@@ -22,9 +23,9 @@ RUN case "${TARGETARCH}" in \
     && dotnet restore src/Bingo.Api/Bingo.Api.csproj -r "${RID}"
 
 COPY server/src/ src/
-COPY --from=web-build /src/frontend/dist/ src/Bingo.Api/wwwroot/
 
-RUN case "${TARGETARCH}" in \
+RUN --mount=type=cache,target=/root/.nuget/packages \
+    case "${TARGETARCH}" in \
       arm64) RID="linux-musl-arm64" ;; \
       amd64) RID="linux-musl-x64" ;; \
       *)     RID="linux-musl-${TARGETARCH}" ;; \
@@ -43,6 +44,7 @@ RUN apk add --no-cache bash curl jq tar tzdata icu-libs \
     && mkdir -p /opt/bingo/api /home/container/data /home/container/backups
 
 COPY --from=api-build /app/publish /opt/bingo/api
+COPY --from=web-build /src/frontend/dist /opt/bingo/api/wwwroot
 COPY deploy/pelican/entrypoint.sh /entrypoint.sh
 
 ARG BINGO_IMAGE_BUILD_ID=dev

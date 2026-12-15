@@ -83,6 +83,19 @@ export function AdminPage() {
     }
   };
 
+  const deleteUser = async (u: AdminUser) => {
+    if (!window.confirm(`Permanently delete user "${u.displayName}" (@${u.username}) and all their cards, marks, and results? This cannot be undone.`)) {
+      return;
+    }
+    setError(null);
+    try {
+      await api.adminDeleteUser(u.id);
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Delete failed.');
+    }
+  };
+
   const deleteRoom = async (r: AdminRoom) => {
     if (!window.confirm(`Delete room "${r.name}" and all its data?`)) return;
     setError(null);
@@ -131,6 +144,14 @@ export function AdminPage() {
                     </button>
                     <button type="button" className="btn btn-sm" onClick={() => resetPassword(u)}>
                       Reset PW
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-danger"
+                      disabled={currentUser?.id === u.id}
+                      onClick={() => deleteUser(u)}
+                    >
+                      Delete
                     </button>
                   </div>
                 </td>

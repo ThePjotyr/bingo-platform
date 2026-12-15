@@ -171,5 +171,7 @@ export const api = {
   adminListUsers: () => request<AdminUser[]>('/api/admin/users'),
   adminUpdateUser: (userId: number, payload: { isAdmin?: boolean; isDisabled?: boolean; newPassword?: string; displayName?: string }) =>
     request<AdminUser>(`/api/admin/users/${userId}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  adminDeleteUser: (userId: number) =>
+    request<{ ok: boolean }>(`/api/admin/users/${userId}`, { method: 'DELETE' }),
   adminListRooms: () => request<AdminRoom[]>('/api/admin/rooms'),
 };

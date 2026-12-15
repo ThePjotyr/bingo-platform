@@ -99,8 +99,12 @@ if (isCliMode)
 await BootstrapAdminAsync(app.Services);
 
 app.UseForwardedHeaders();
-app.UseDefaultFiles();
-app.UseStaticFiles();
+var hasWebRoot = !string.IsNullOrEmpty(app.Environment.WebRootPath) && Directory.Exists(app.Environment.WebRootPath);
+if (hasWebRoot)
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+}
 
 app.UseRateLimiter();
 app.UseAuthentication();
@@ -126,12 +130,15 @@ app.MapAdminEndpoints();
 app.MapHub<RoomHub>("/hubs/room");
 
 app.Map("/api/{**catchAll}", () => Results.NotFound());
-app.MapFallbackToFile("/login", "index.html");
-app.MapFallbackToFile("/register", "index.html");
-app.MapFallbackToFile("/join/{**rest}", "index.html");
-app.MapFallbackToFile("/rooms/{**rest}", "index.html");
-app.MapFallbackToFile("/leaderboard", "index.html");
-app.MapFallbackToFile("/admin", "index.html");
+if (hasWebRoot)
+{
+    app.MapFallbackToFile("/login", "index.html");
+    app.MapFallbackToFile("/register", "index.html");
+    app.MapFallbackToFile("/join/{**rest}", "index.html");
+    app.MapFallbackToFile("/rooms/{**rest}", "index.html");
+    app.MapFallbackToFile("/leaderboard", "index.html");
+    app.MapFallbackToFile("/admin", "index.html");
+}
 
 await app.RunAsync();
 

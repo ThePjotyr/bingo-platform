@@ -129,12 +129,13 @@ jobs:
           tags: |
             ghcr.io/${{ steps.repo.outputs.owner }}/bingo-pelican:latest
             ghcr.io/${{ steps.repo.outputs.owner }}/bingo-pelican:${{ github.sha }}
-          cache-from: type=gha,scope=bingo-multi
-          cache-to: type=gha,scope=bingo-multi,mode=max
+          cache-from: type=registry,ref=ghcr.io/${{ steps.repo.outputs.owner }}/bingo-pelican:buildcache
+          cache-to: type=registry,ref=ghcr.io/${{ steps.repo.outputs.owner }}/bingo-pelican:buildcache,mode=max
 
       - name: Export ARM64 self-update bundle
         env:
-          BINGO_BUILDX_CACHE_FROM: type=gha,scope=bingo-multi
+          BINGO_IMAGE_BUILD_ID: ${{ github.sha }}
+          BINGO_BUILDX_CACHE_FROM: type=registry,ref=ghcr.io/${{ steps.repo.outputs.owner }}/bingo-pelican:buildcache
         run: |
           bash deploy/pelican/build-and-push.sh \
             --image "ghcr.io/${{ steps.repo.outputs.owner }}/bingo-pelican" \

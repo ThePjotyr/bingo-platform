@@ -40,7 +40,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 GIT_SHA="$(git -C "${REPO_ROOT}" rev-parse --short HEAD 2>/dev/null || echo dev)"
-BUILD_ID="$(date -u +%Y%m%dT%H%M%SZ)-${GIT_SHA}"
+BUILD_ID="${BINGO_IMAGE_BUILD_ID:-$(date -u +%Y%m%dT%H%M%SZ)-${GIT_SHA}}"
 
 if [[ -n "${BUNDLE_OUT}" && "${PLATFORMS}" == *","* ]]; then
   echo "ERROR: --bundle requires a single --platforms target (e.g. linux/arm64)." >&2

@@ -14,6 +14,7 @@ public static class AdminEndpoints
         var group = app.MapGroup("/api/admin").RequireAuthorization();
         group.MapGet("/users", ListUsersAsync);
         group.MapPatch("/users/{userId:int}", UpdateUserAsync);
+        group.MapDelete("/users/{userId:int}", DeleteUserAsync);
         group.MapGet("/rooms", ListAllRoomsAsync);
         return app;
     }
@@ -120,6 +121,34 @@ public static class AdminEndpoints
             target.IsAdmin,
             target.IsDisabled,
         });
+    }
+
+    private static async Task<IResult> DeleteUserAsync(
+        int userId,
+        BingoDbContext db,
+        ClaimsPrincipal principal,
+        CancellationToken ct)
+    {
+        var caller = await RoomAuthorization.GetCurrentUserAsync(db, principal, ct);
+        if (caller is null || !caller.IsAdmin)
+        {
+            return Results.Forbid();
+        }
+
+        var target = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (target is null)
+        {
+            return Results.NotFound();
+        }
+
+        if (target.Id == caller.Id)
+        {
+            return Results.BadRequest(new { error = "You cannot delete your own account." });
+        }
+
+        db.Users.Remove(target);
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(new { ok = true });
     }
 
     private static async Task<IResult> ListAllRoomsAsync(

@@ -17,6 +17,16 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rollupOptions: {
+      onwarn(warning, warn) {
+        if (warning.code === 'INVALID_ANNOTATION' && warning.id?.includes('@microsoft/signalr')) {
+          return;
+        }
+        warn(warning);
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     globals: true,
