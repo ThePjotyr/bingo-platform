@@ -48,3 +48,32 @@ export function getCompletedCellSet(size: number, layout: number[], validEntryIn
   }
   return cells;
 }
+
+export function getNearBingoCellSet(
+  size: number,
+  layout: number[],
+  validEntryIndexes: ReadonlySet<number>,
+  blockedEntryIndexes: ReadonlySet<number> = new Set(),
+): Set<number> {
+  const near = new Set<number>();
+  for (const line of getBoardLines(size)) {
+    const remaining: number[] = [];
+    for (const cell of line.cells) {
+      const entryIndex = layout[cell];
+      if (entryIndex === FREE_CELL) continue;
+      if (entryIndex === undefined || !validEntryIndexes.has(entryIndex)) {
+        remaining.push(cell);
+      }
+    }
+    if (remaining.length === 1) {
+      const targetCell = remaining[0];
+      if (targetCell !== undefined) {
+        const entryIndex = layout[targetCell];
+        if (entryIndex !== undefined && !blockedEntryIndexes.has(entryIndex)) {
+          near.add(targetCell);
+        }
+      }
+    }
+  }
+  return near;
+}

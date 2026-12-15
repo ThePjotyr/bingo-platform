@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import type { Invite, RoomDetail, RoomEntry, RoomMember, RoomMode, Schedule, UpcomingOccurrence } from '../../api/types';
+import { ROOM_THEMES } from '../../lib/themes';
 import { useAuthStore } from '../../store/authStore';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -39,6 +40,7 @@ export function ManageTab({ room, upcoming, onRoomUpdated }: ManageTabProps) {
     name: room.name,
     description: room.description,
     mode: room.mode,
+    theme: room.theme,
     boardSize: room.boardSize,
     freeCenter: room.freeCenter,
     timeZone: room.timeZone,
@@ -435,14 +437,31 @@ export function ManageTab({ room, upcoming, onRoomUpdated }: ManageTabProps) {
           <div className="field">
             <label>Game Mode</label>
             <select className="select" value={settings.mode} onChange={(e) => setSettings({ ...settings, mode: e.target.value as RoomMode })}>
-              <option value="Classic">Classic — Independent shuffled cards & lines</option>
+              <option value="Classic">Classic — Independent shuffled cards &amp; lines</option>
               <option value="Lockout">Lockout — First claim locks entry for others</option>
-              <option value="Coop">Co-op — Shared party board & combined lines</option>
+              <option value="Coop">Co-op — Shared party board &amp; combined lines</option>
+              <option value="Blitz">Blitz — First Bingo wins &amp; ends session</option>
             </select>
           </div>
           <div className="field">
             <label>Description</label>
             <input className="input" value={settings.description} onChange={(e) => setSettings({ ...settings, description: e.target.value })} />
+          </div>
+        </div>
+        <div className="field">
+          <label>Room Theme</label>
+          <div className="theme-picker">
+            {ROOM_THEMES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={`theme-swatch ${settings.theme === t.id ? 'selected' : ''}`}
+                onClick={() => setSettings({ ...settings, theme: t.id })}
+              >
+                <span className="theme-dot" style={{ background: t.swatch }} />
+                {t.label}
+              </button>
+            ))}
           </div>
         </div>
         <div className="row">

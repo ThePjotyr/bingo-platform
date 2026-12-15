@@ -1,12 +1,29 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { connectToRoom } from '../api/realtime';
 import type { RoomDetail, SessionDetail, UpcomingOccurrence } from '../api/types';
+import { ConfettiBurst } from '../components/ConfettiBurst';
 import { HistoryTab } from '../features/room/HistoryTab';
 import { LeaderboardTab } from '../features/room/LeaderboardTab';
 import { ManageTab } from '../features/room/ManageTab';
 import { PlayTab } from '../features/room/PlayTab';
+import {
+  isDesktopNotificationEnabled,
+  isDesktopNotificationSupported,
+  requestDesktopNotificationAccess,
+  sendDesktopNotification,
+  setDesktopNotificationEnabled,
+} from '../lib/notifications';
+import {
+  isSoundEnabled,
+  playBingoSound,
+  playMarkSound,
+  playSessionEventSound,
+  playTileTakenSound,
+  setSoundEnabled,
+  unlockAudio,
+} from '../lib/sound';
 import { useAuthStore } from '../store/authStore';
 
 type TabKey = 'play' | 'leaderboard' | 'history' | 'manage';
@@ -21,7 +38,39 @@ export function RoomPage() {
   const [session, setSession] = useState<SessionDetail | null>(null);
   const [upcoming, setUpcoming] = useState<UpcomingOccurrence[]>([]);
   const [bingoBanner, setBingoBanner] = useState<string | null>(null);
+  const [activityToast, setActivityToast] = useState<string | null>(null);
+  const [recentEntryIndex, setRecentEntryIndex] = useState<number | null>(null);
+  const [confettiBurst, setConfettiBurst] = useState<{ key: number; blackout: boolean } | null>(null);
+  const [soundEnabled, setSoundEnabledState] = useState<boolean>(() => isSoundEnabled());
+  const [alertsEnabled, setAlertsEnabled] = useState<boolean>(() => isDesktopNotificationEnabled());
   const [error, setError] = useState<string | null>(null);
+
+  const roomRef = useRef<RoomDetail | null>(null);
+  const sessionRef = useRef<SessionDetail | null>(null);
+  const userRef = useRef(user);
+  const bannerTimerRef = useRef<number | null>(null);
+  const activityTimerRef = useRef<number | null>(null);
+  const recentTileTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    roomRef.current = room;
+  }, [room]);
+
+  useEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
+  useEffect(() => {
+    return () => {
+      if (bannerTimerRef.current !== null) window.clearTimeout(bannerTimerRef.current);
+      if (activityTimerRef.current !== null) window.clearTimeout(activityTimerRef.current);
+      if (recentTileTimerRef.current !== null) window.clearTimeout(recentTileTimerRef.current);
+    };
+  }, []);
 
   const loadRoomState = useCallback(async () => {
     try {
@@ -76,13 +125,68 @@ export function RoomPage() {
     let cancelled = false;
 
     void connectToRoom(roomId, {
-      onSessionChanged: () => void loadRoomState(),
-      onMarkChanged: () => void loadRoomState(),
+      onSessionChanged: (event) => {
+        if (event === 'opened' || event === 'closed') {
+          playSessionEventSound(event);
+          const roomName = roomRef.current?.name ?? 'Campaign Bingo';
+          sendDesktopNotification(
+            event === 'opened' ? `${roomName} — Session Opened` : `${roomName} — Session Closed`,
+            event === 'opened' ? 'A new bingo session has started!' : 'The session has ended. Check final standings!',
+            { tag: `session-${roomId}` },
+          );
+        }
+        void loadRoomState();
+      },
+      onMarkChanged: (payload) => {
+        if (payload?.marked === true && payload.userId !== userRef.current?.id) {
+          const activeSession = sessionRef.current;
+          const mode = activeSession?.session.mode ?? roomRef.current?.mode ?? 'Classic';
+          playTileTakenSound(mode);
+
+          if (payload.entryIndex !== undefined) {
+            setRecentEntryIndex(payload.entryIndex);
+            if (recentTileTimerRef.current !== null) {
+              window.clearTimeout(recentTileTimerRef.current);
+            }
+            recentTileTimerRef.current = window.setTimeout(() => {
+              setRecentEntryIndex(null);
+            }, 2200);
+          }
+
+          const entryText = payload.entryIndex !== undefined
+            ? activeSession?.entries.find((e) => e.index === payload.entryIndex)?.text
+            : undefined;
+          const who = payload.displayName ?? 'Someone';
+          const label = entryText ? `"${entryText}"` : 'a tile';
+          const prefix = mode === 'Lockout' || mode === 'Blitz' ? '⚡' : mode === 'Coop' ? '🤝' : '✨';
+          const verb = mode === 'Lockout' ? 'locked' : mode === 'Coop' ? 'claimed' : 'marked';
+          const text = `${prefix} ${who} ${verb} ${label}`;
+          setActivityToast(text);
+          if (activityTimerRef.current !== null) {
+            window.clearTimeout(activityTimerRef.current);
+          }
+          activityTimerRef.current = window.setTimeout(() => {
+            setActivityToast(null);
+          }, 4000);
+
+          const roomName = roomRef.current?.name ?? 'Campaign Bingo';
+          sendDesktopNotification(roomName, text, { tag: `mark-${roomId}` });
+        }
+        void loadRoomState();
+      },
       onEntriesChanged: () => void loadRoomState(),
       onBingoAchieved: (payload) => {
+        playBingoSound(payload.blackout);
+        setConfettiBurst({ key: Date.now(), blackout: payload.blackout });
         const tag = payload.blackout ? 'BLACKOUT!' : payload.firstBingo ? 'First Bingo!' : 'Bingo!';
-        setBingoBanner(`${payload.displayName} got ${tag} (${payload.lines} line${payload.lines === 1 ? '' : 's'})`);
-        window.setTimeout(() => setBingoBanner(null), 8000);
+        const msg = `${payload.displayName} got ${tag} (${payload.lines} line${payload.lines === 1 ? '' : 's'})`;
+        setBingoBanner(msg);
+        const roomName = roomRef.current?.name ?? 'Campaign Bingo';
+        sendDesktopNotification(`${roomName} — ${tag}`, msg, { tag: `bingo-${roomId}` });
+        if (bannerTimerRef.current !== null) {
+          window.clearTimeout(bannerTimerRef.current);
+        }
+        bannerTimerRef.current = window.setTimeout(() => setBingoBanner(null), 8000);
       },
     }).then((fn) => {
       if (cancelled) {
@@ -100,6 +204,41 @@ export function RoomPage() {
     };
   }, [roomId, loadRoomState]);
 
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    setSoundEnabledState(next);
+    if (next) {
+      unlockAudio();
+      playMarkSound();
+    }
+  };
+
+  const handleToggleAlerts = async () => {
+    if (alertsEnabled) {
+      setDesktopNotificationEnabled(false);
+      setAlertsEnabled(false);
+      return;
+    }
+    const granted = await requestDesktopNotificationAccess();
+    setAlertsEnabled(granted);
+    if (granted) {
+      sendDesktopNotification(
+        `${room?.name ?? 'Campaign Bingo'} — Alerts Enabled`,
+        'You will receive desktop notifications when this tab is in the background.',
+        { tag: `alerts-enabled-${roomId}`, force: true },
+      );
+    } else {
+      setActivityToast('🔕 Browser notifications are blocked in browser settings.');
+      if (activityTimerRef.current !== null) {
+        window.clearTimeout(activityTimerRef.current);
+      }
+      activityTimerRef.current = window.setTimeout(() => {
+        setActivityToast(null);
+      }, 4000);
+    }
+  };
+
   if (error) {
     return <div className="error-box">{error}</div>;
   }
@@ -111,13 +250,35 @@ export function RoomPage() {
   const isGm = Boolean(user?.isAdmin || room.myRole === 'GameMaster' || room.myRole === 'Owner');
 
   return (
-    <div className="stack">
+    <div className="stack" data-room-theme={room.theme}>
+      <ConfettiBurst burstKey={confettiBurst?.key ?? 0} blackout={Boolean(confettiBurst?.blackout)} />
+
       <div className="space-between">
         <div>
           <h1 style={{ margin: 0, fontSize: '1.5rem' }}>{room.name}</h1>
           {room.description && <p className="muted" style={{ margin: '0.2rem 0 0' }}>{room.description}</p>}
         </div>
-        <span className="badge">{room.boardSize}x{room.boardSize}{room.freeCenter && room.boardSize % 2 === 1 ? ' + Free' : ''}</span>
+        <div className="row">
+          {isDesktopNotificationSupported() && (
+            <button
+              type="button"
+              className={`btn btn-sm ${alertsEnabled ? 'badge-accent' : ''}`}
+              onClick={() => void handleToggleAlerts()}
+              title={alertsEnabled ? 'Disable desktop notifications' : 'Enable desktop notifications for background alerts'}
+            >
+              {alertsEnabled ? '🔔 Alerts On' : '🔕 Alerts Off'}
+            </button>
+          )}
+          <button
+            type="button"
+            className={`btn btn-sm ${soundEnabled ? 'badge-accent' : ''}`}
+            onClick={handleToggleSound}
+            title={soundEnabled ? 'Mute sound notifications' : 'Enable sound notifications'}
+          >
+            {soundEnabled ? '🔊 Sound On' : '🔇 Sound Off'}
+          </button>
+          <span className="badge">{room.boardSize}x{room.boardSize}{room.freeCenter && room.boardSize % 2 === 1 ? ' + Free' : ''}</span>
+        </div>
       </div>
 
       <div className="tabs">
@@ -143,6 +304,8 @@ export function RoomPage() {
           session={session}
           upcoming={upcoming}
           bingoBanner={bingoBanner}
+          activityToast={activityToast}
+          recentEntryIndex={recentEntryIndex}
           isGm={isGm}
           onRefresh={loadRoomState}
         />

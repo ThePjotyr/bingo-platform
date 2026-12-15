@@ -40,6 +40,7 @@ public sealed class BingoDbContext(DbContextOptions<BingoDbContext> options) : D
             e.Property(x => x.Name).HasMaxLength(80);
             e.Property(x => x.Slug).HasMaxLength(80);
             e.Property(x => x.Description).HasMaxLength(500);
+            e.Property(x => x.Theme).HasMaxLength(32);
             e.Property(x => x.TimeZone).HasMaxLength(64);
             e.HasIndex(x => x.Slug).IsUnique();
         });

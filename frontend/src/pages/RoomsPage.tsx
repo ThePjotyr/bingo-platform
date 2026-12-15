@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import type { RoomMode, RoomSummary } from '../api/types';
+import { ROOM_THEMES, type RoomTheme } from '../lib/themes';
 import { useAuthStore } from '../store/authStore';
 
 export function RoomsPage() {
@@ -18,6 +19,7 @@ export function RoomsPage() {
   const [newSize, setNewSize] = useState(5);
   const [newFree, setNewFree] = useState(true);
   const [newMode, setNewMode] = useState<RoomMode>('Classic');
+  const [newTheme, setNewTheme] = useState<RoomTheme>('cyan');
 
   useEffect(() => {
     let cancelled = false;
@@ -58,6 +60,7 @@ export function RoomsPage() {
         boardSize: newSize,
         freeCenter: newSize % 2 === 1 ? newFree : false,
         mode: newMode,
+        theme: newTheme,
       });
       navigate(`/rooms/${created.id}`);
     } catch (err) {
@@ -118,7 +121,24 @@ export function RoomsPage() {
                 <option value="Classic">Classic — Independent shuffled cards</option>
                 <option value="Lockout">Lockout — First claim locks entry</option>
                 <option value="Coop">Co-op — Shared party board</option>
+                <option value="Blitz">Blitz — First Bingo wins &amp; ends session</option>
               </select>
+            </div>
+          </div>
+          <div className="field">
+            <label>Room Theme</label>
+            <div className="theme-picker">
+              {ROOM_THEMES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={`theme-swatch ${newTheme === t.id ? 'selected' : ''}`}
+                  onClick={() => setNewTheme(t.id)}
+                >
+                  <span className="theme-dot" style={{ background: t.swatch }} />
+                  {t.label}
+                </button>
+              ))}
             </div>
           </div>
           {newSize % 2 === 1 && (
@@ -144,7 +164,7 @@ export function RoomsPage() {
       ) : (
         <div className="grid-2">
           {rooms.map((r) => (
-            <Link key={r.id} to={`/rooms/${r.id}`} className="card stack" style={{ textDecoration: 'none', color: 'inherit' }}>
+            <Link key={r.id} to={`/rooms/${r.id}`} data-room-theme={r.theme} className="card room-card stack" style={{ textDecoration: 'none', color: 'inherit' }}>
               <div className="space-between">
                 <strong style={{ fontSize: '1.1rem' }}>{r.name}</strong>
                 {r.openSession ? (

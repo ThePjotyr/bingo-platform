@@ -1,5 +1,5 @@
 import type { MarkItem, RoomMode, SessionDetail, SessionEntryItem } from '../api/types';
-import { FREE_CELL, getCompletedCellSet } from '../lib/lines';
+import { FREE_CELL, getCompletedCellSet, getNearBingoCellSet } from '../lib/lines';
 
 interface BingoCardProps {
   boardSize: number;
@@ -10,6 +10,8 @@ interface BingoCardProps {
   mode?: RoomMode;
   currentUserId?: number;
   claims?: SessionDetail['claims'];
+  recentEntryIndex?: number | null;
+  highlightNearBingo?: boolean;
   onToggle?: (entryIndex: number, currentlyMarked: boolean) => void;
 }
 
@@ -22,6 +24,8 @@ export function BingoCard({
   mode = 'Classic',
   currentUserId,
   claims = [],
+  recentEntryIndex = null,
+  highlightNearBingo = false,
   onToggle,
 }: BingoCardProps) {
   const entryMap = new Map(entries.map((e) => [e.index, e]));
@@ -45,7 +49,24 @@ export function BingoCard({
     }
   }
 
+  const blockedEntries = new Set<number>();
+  for (const e of entries) {
+    if (e.rejected) {
+      blockedEntries.add(e.index);
+    }
+  }
+  if (mode === 'Lockout') {
+    for (const c of claims) {
+      if (currentUserId !== undefined && c.userId !== currentUserId) {
+        blockedEntries.add(c.entryIndex);
+      }
+    }
+  }
+
   const lineCells = getCompletedCellSet(boardSize, layout, validMarked);
+  const nearBingoCells = highlightNearBingo
+    ? getNearBingoCellSet(boardSize, layout, validMarked, blockedEntries)
+    : new Set<number>();
 
   return (
     <div
@@ -77,12 +98,16 @@ export function BingoCard({
           : Boolean(mark && !isRejected);
         const isLockedOther = mode === 'Lockout' && isClaimedByOther && !isRejected;
         const isLineHit = lineCells.has(cellIndex);
+        const isNearBingo = !isMarked && !isLockedOther && !isRejected && nearBingoCells.has(cellIndex);
+        const isJustClaimed = recentEntryIndex !== null && recentEntryIndex === entryIndex;
 
         const classes = [
           'bingo-cell',
           isMarked ? 'marked' : '',
           isLockedOther ? 'locked-other' : '',
           isLineHit ? 'line-hit' : '',
+          isNearBingo ? 'near-bingo' : '',
+          isJustClaimed ? 'just-claimed' : '',
           isRejected ? 'rejected' : '',
         ]
           .filter(Boolean)

@@ -1,12 +1,32 @@
 import * as signalR from '@microsoft/signalr';
 
 export type RoomEventHandler = () => void;
+export type SessionEventType = 'opened' | 'closed' | 'reconnected';
+
+export interface MarkChangedPayload {
+  sessionId?: number;
+  userId?: number;
+  displayName?: string;
+  markId?: number;
+  entryIndex?: number;
+  marked?: boolean;
+  rejected?: boolean;
+}
+
+export interface BingoAchievedPayload {
+  sessionId?: number;
+  userId?: number;
+  displayName: string;
+  lines: number;
+  firstBingo: boolean;
+  blackout: boolean;
+}
 
 export interface BingoEventCallbacks {
-  onSessionChanged: RoomEventHandler;
-  onMarkChanged: RoomEventHandler;
+  onSessionChanged: (event: SessionEventType) => void;
+  onMarkChanged: (payload?: MarkChangedPayload) => void;
   onEntriesChanged: RoomEventHandler;
-  onBingoAchieved: (payload: { displayName: string; lines: number; firstBingo: boolean; blackout: boolean }) => void;
+  onBingoAchieved: (payload: BingoAchievedPayload) => void;
 }
 
 export async function connectToRoom(roomId: number, callbacks: BingoEventCallbacks): Promise<() => Promise<void>> {
@@ -15,21 +35,22 @@ export async function connectToRoom(roomId: number, callbacks: BingoEventCallbac
     .withAutomaticReconnect()
     .build();
 
-  connection.on('SessionOpened', callbacks.onSessionChanged);
-  connection.on('SessionClosed', callbacks.onSessionChanged);
-  connection.on('MarkChanged', callbacks.onMarkChanged);
-  connection.on('MarkRejected', callbacks.onMarkChanged);
-  connection.on('EntryRejected', callbacks.onMarkChanged);
-  connection.on('LeaderboardUpdated', callbacks.onMarkChanged);
+  connection.on('SessionOpened', () => callbacks.onSessionChanged('opened'));
+  connection.on('SessionClosed', () => callbacks.onSessionChanged('closed'));
+  connection.on('MarkChanged', (payload: MarkChangedPayload) => callbacks.onMarkChanged(payload));
+  connection.on('MarkRejected', () => callbacks.onMarkChanged());
+  connection.on('EntryRejected', () => callbacks.onMarkChanged());
+  connection.on('LeaderboardUpdated', () => callbacks.onMarkChanged());
   connection.on('EntriesChanged', callbacks.onEntriesChanged);
-  connection.on('BingoAchieved', (payload: { displayName: string; lines: number; firstBingo: boolean; blackout: boolean }) => {
+  connection.on('RoomUpdated', callbacks.onEntriesChanged);
+  connection.on('BingoAchieved', (payload: BingoAchievedPayload) => {
     callbacks.onBingoAchieved(payload);
   });
 
   connection.onreconnected(async () => {
     try {
       await connection.invoke('JoinRoom', roomId);
-      callbacks.onSessionChanged();
+      callbacks.onSessionChanged('reconnected');
     } catch {
       // ignore reconnect join errors
     }

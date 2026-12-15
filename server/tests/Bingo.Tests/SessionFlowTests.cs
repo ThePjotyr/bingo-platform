@@ -223,4 +223,75 @@ public sealed class SessionFlowTests
         Assert.Empty((await gm.GetFromJsonAsync<JsonElement[]>($"/api/rooms/{roomId}/sessions"))!);
         Assert.Empty((await gm.GetFromJsonAsync<JsonElement[]>($"/api/rooms/{roomId}/leaderboard?range=all"))!);
     }
+
+    [Fact]
+    public async Task BlitzMode_FirstBingo_AutoClosesSessionAndRecordsLeaderboard()
+    {
+        await using var factory = new TestWebAppFactory();
+        await factory.SeedUserAsync("gm", "Password123!", isAdmin: true);
+        var gm = await factory.LoginAsync("gm", "Password123!");
+
+        var room = await (await gm.PostAsJsonAsync("/api/rooms", new { name = "Blitz Room", mode = "Blitz", boardSize = 3, freeCenter = true })).Content.ReadFromJsonAsync<JsonElement>();
+        var roomId = room.GetProperty("id").GetInt32();
+        Assert.Equal("Blitz", room.GetProperty("mode").GetString());
+
+        var lines = string.Join('\n', Enumerable.Range(1, 10).Select(i => $"Event {i}"));
+        (await gm.PostAsJsonAsync($"/api/rooms/{roomId}/entries/bulk", new { lines })).EnsureSuccessStatusCode();
+        var inv = (await (await gm.PostAsJsonAsync($"/api/rooms/{roomId}/invites", new { })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
+
+        var alice = factory.CreateApiClient();
+        (await alice.PostAsJsonAsync("/api/auth/register", new { username = "alice", password = "Password123!", displayName = "Alice", inviteCode = inv })).EnsureSuccessStatusCode();
+        var bob = factory.CreateApiClient();
+        (await bob.PostAsJsonAsync("/api/auth/register", new { username = "bob", password = "Password123!", displayName = "Bob", inviteCode = inv })).EnsureSuccessStatusCode();
+
+        var sessionId = (await (await gm.PostAsJsonAsync($"/api/rooms/{roomId}/sessions", new { openNow = true })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        var aliceLayout = (await alice.GetFromJsonAsync<JsonElement>($"/api/sessions/{sessionId}")).GetProperty("myCard").EnumerateArray().Select(e => e.GetInt32()).ToArray();
+        var bobLayout = (await bob.GetFromJsonAsync<JsonElement>($"/api/sessions/{sessionId}")).GetProperty("myCard").EnumerateArray().Select(e => e.GetInt32()).ToArray();
+
+        // Mark 2 cells in row 0 -> session stays Open
+        var m1 = await (await alice.PostAsync($"/api/sessions/{sessionId}/marks/{aliceLayout[0]}", null)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(m1.GetProperty("sessionClosed").GetBoolean());
+        var m2 = await (await alice.PostAsync($"/api/sessions/{sessionId}/marks/{aliceLayout[1]}", null)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(m2.GetProperty("sessionClosed").GetBoolean());
+
+        // Mark 3rd cell in row 0 -> first Bingo auto-closes session
+        var m3 = await (await alice.PostAsync($"/api/sessions/{sessionId}/marks/{aliceLayout[2]}", null)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(m3.GetProperty("sessionClosed").GetBoolean());
+
+        var detail = await gm.GetFromJsonAsync<JsonElement>($"/api/sessions/{sessionId}");
+        Assert.Equal("Closed", detail.GetProperty("session").GetProperty("status").GetString());
+
+        // Bob cannot mark after session auto-closed
+        var bobRes = await bob.PostAsync($"/api/sessions/{sessionId}/marks/{bobLayout[0]}", null);
+        Assert.Equal(HttpStatusCode.BadRequest, bobRes.StatusCode);
+
+        var lb = await alice.GetFromJsonAsync<JsonElement[]>($"/api/rooms/{roomId}/leaderboard?range=all");
+        Assert.NotNull(lb);
+        Assert.Equal("alice", lb![0].GetProperty("username").GetString());
+        Assert.Equal(1, lb[0].GetProperty("firstBingos").GetInt32());
+    }
+
+    [Fact]
+    public async Task CustomRoomTheme_CreateUpdateAndValidate()
+    {
+        await using var factory = new TestWebAppFactory();
+        await factory.SeedUserAsync("gm", "Password123!", isAdmin: true);
+        var gm = await factory.LoginAsync("gm", "Password123!");
+
+        var created = await (await gm.PostAsJsonAsync("/api/rooms", new { name = "Arcane Room", theme = "violet" })).Content.ReadFromJsonAsync<JsonElement>();
+        var roomId = created.GetProperty("id").GetInt32();
+        Assert.Equal("violet", created.GetProperty("theme").GetString());
+
+        var fetched = await gm.GetFromJsonAsync<JsonElement>($"/api/rooms/{roomId}");
+        Assert.Equal("violet", fetched.GetProperty("theme").GetString());
+
+        var listed = await gm.GetFromJsonAsync<JsonElement[]>("/api/rooms");
+        Assert.Contains(listed!, r => r.GetProperty("id").GetInt32() == roomId && r.GetProperty("theme").GetString() == "violet");
+
+        var updated = await (await gm.PatchAsJsonAsync($"/api/rooms/{roomId}", new { theme = "amber" })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("amber", updated.GetProperty("theme").GetString());
+
+        var badRes = await gm.PatchAsJsonAsync($"/api/rooms/{roomId}", new { theme = "neon-invalid" });
+        Assert.Equal(HttpStatusCode.BadRequest, badRes.StatusCode);
+    }
 }

@@ -642,6 +642,7 @@ public static class SessionEndpoints
             marked = true,
         }, ct);
 
+        var sessionClosed = false;
         if (afterStanding is not null && afterStanding.Lines > beforeLines)
         {
             await hub.Clients.Group(group).SendAsync("BingoAchieved", new
@@ -653,11 +654,17 @@ public static class SessionEndpoints
                 firstBingo = afterStanding.FirstBingo,
                 blackout = afterStanding.Blackout,
             }, ct);
+
+            if (session.Mode == RoomMode.Blitz)
+            {
+                await sessions.CloseSessionAsync(session.Id, ct);
+                sessionClosed = true;
+            }
         }
 
         await hub.Clients.Group(group).SendAsync("LeaderboardUpdated", new { roomId = session.RoomId, sessionId }, ct);
 
-        return Results.Ok(new { id = mark.Id, entryIndex, markedAt = mark.MarkedAt });
+        return Results.Ok(new { id = mark.Id, entryIndex, markedAt = mark.MarkedAt, sessionClosed });
     }
 
     private static async Task<IResult> UnmarkCellAsync(

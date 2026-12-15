@@ -28,6 +28,7 @@ public enum RoomMode
     Classic = 0,
     Lockout = 1,
     Coop = 2,
+    Blitz = 3,
 }
 
 public sealed class Room
@@ -37,6 +38,7 @@ public sealed class Room
     public required string Slug { get; set; }
     public string Description { get; set; } = "";
     public RoomMode Mode { get; set; } = RoomMode.Classic;
+    public string Theme { get; set; } = "cyan";
     public int BoardSize { get; set; } = 5;
     public bool FreeCenter { get; set; } = true;
     public required string TimeZone { get; set; }

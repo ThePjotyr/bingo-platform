@@ -15,6 +15,7 @@ import type {
   UpcomingOccurrence,
   User,
 } from './types';
+import type { RoomTheme } from '../lib/themes';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -88,7 +89,7 @@ export const api = {
     ),
 
   listRooms: () => request<RoomSummary[]>('/api/rooms'),
-  createRoom: (payload: { name: string; description?: string; boardSize?: number; freeCenter?: boolean; timeZone?: string; mode?: RoomMode }) =>
+  createRoom: (payload: { name: string; description?: string; boardSize?: number; freeCenter?: boolean; timeZone?: string; mode?: RoomMode; theme?: RoomTheme }) =>
     request<RoomDetail>('/api/rooms', { method: 'POST', body: JSON.stringify(payload) }),
   getRoom: (roomId: number) => request<RoomDetail>(`/api/rooms/${roomId}`),
   updateRoom: (roomId: number, payload: Partial<Omit<RoomDetail, 'id' | 'slug' | 'createdAt' | 'myRole'>>) =>

@@ -1,5 +1,7 @@
+import type { RoomTheme } from '../lib/themes';
+
 export type RoomRole = 'Player' | 'GameMaster' | 'Owner';
-export type RoomMode = 'Classic' | 'Lockout' | 'Coop';
+export type RoomMode = 'Classic' | 'Lockout' | 'Coop' | 'Blitz';
 export type EntryStatus = 'Active' | 'Suggested' | 'Retired';
 export type SessionStatus = 'Scheduled' | 'Open' | 'Closed' | 'Cancelled';
 
@@ -17,6 +19,7 @@ export interface RoomSummary {
   slug: string;
   description: string;
   mode: RoomMode;
+  theme: RoomTheme;
   boardSize: number;
   freeCenter: boolean;
   timeZone: string;
@@ -38,6 +41,7 @@ export interface RoomDetail {
   slug: string;
   description: string;
   mode: RoomMode;
+  theme: RoomTheme;
   boardSize: number;
   freeCenter: boolean;
   timeZone: string;
@@ -216,6 +220,7 @@ export interface AdminRoom {
   name: string;
   slug: string;
   mode: RoomMode;
+  theme: RoomTheme;
   boardSize: number;
   freeCenter: boolean;
   timeZone: string;

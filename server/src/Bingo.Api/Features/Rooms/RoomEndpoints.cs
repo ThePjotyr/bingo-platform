@@ -3,8 +3,10 @@ using System.Text.RegularExpressions;
 using Bingo.Api.Data;
 using Bingo.Api.Domain;
 using Bingo.Api.Options;
+using Bingo.Api.Realtime;
 using Bingo.Api.Scheduling;
 using Bingo.Api.Security;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -18,7 +20,8 @@ public static partial class RoomEndpoints
         int? BoardSize,
         bool? FreeCenter,
         string? TimeZone,
-        string? Mode);
+        string? Mode,
+        string? Theme = null);
 
     public sealed record UpdateRoomRequest(
         string? Name,
@@ -27,6 +30,7 @@ public static partial class RoomEndpoints
         bool? FreeCenter,
         string? TimeZone,
         string? Mode,
+        string? Theme,
         bool? AvoidRepeats,
         bool? AllowSuggestions,
         int? DefaultDurationMinutes,
@@ -35,6 +39,11 @@ public static partial class RoomEndpoints
         int? FirstBingoBonus,
         int? BlackoutBonus,
         bool? Archived);
+
+    private static readonly HashSet<string> AllowedThemes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "cyan", "amber", "violet", "emerald", "rose", "sunset"
+    };
 
     public sealed record UpdateMemberRequest(string Role);
 
@@ -132,6 +141,7 @@ public static partial class RoomEndpoints
                     room.Slug,
                     room.Description,
                     mode = room.Mode.ToString(),
+                    room.Theme,
                     room.BoardSize,
                     room.FreeCenter,
                     room.TimeZone,
@@ -186,7 +196,19 @@ public static partial class RoomEndpoints
         var mode = RoomMode.Classic;
         if (!string.IsNullOrWhiteSpace(req.Mode) && !Enum.TryParse(req.Mode, ignoreCase: true, out mode))
         {
-            return Results.BadRequest(new { error = "Invalid mode. Use Classic, Lockout, or Coop." });
+            return Results.BadRequest(new { error = "Invalid mode. Use Classic, Lockout, Coop, or Blitz." });
+        }
+
+        var theme = "cyan";
+        if (!string.IsNullOrWhiteSpace(req.Theme))
+        {
+            var candidate = req.Theme.Trim().ToLowerInvariant();
+            if (!AllowedThemes.Contains(candidate))
+            {
+                return Results.BadRequest(new { error = "Invalid theme. Use cyan, amber, violet, emerald, rose, or sunset." });
+            }
+
+            theme = candidate;
         }
 
         var slug = await GenerateUniqueSlugAsync(db, name, ct);
@@ -198,6 +220,7 @@ public static partial class RoomEndpoints
             Slug = slug,
             Description = (req.Description ?? "").Trim(),
             Mode = mode,
+            Theme = theme,
             BoardSize = boardSize,
             FreeCenter = req.FreeCenter ?? (boardSize % 2 == 1),
             TimeZone = tzId,
@@ -238,6 +261,7 @@ public static partial class RoomEndpoints
         int roomId,
         UpdateRoomRequest req,
         BingoDbContext db,
+        IHubContext<RoomHub> hub,
         ClaimsPrincipal principal,
         CancellationToken ct)
     {
@@ -305,10 +329,21 @@ public static partial class RoomEndpoints
         {
             if (!Enum.TryParse<RoomMode>(req.Mode, ignoreCase: true, out var mode))
             {
-                return Results.BadRequest(new { error = "Invalid mode. Use Classic, Lockout, or Coop." });
+                return Results.BadRequest(new { error = "Invalid mode. Use Classic, Lockout, Coop, or Blitz." });
             }
 
             room.Mode = mode;
+        }
+
+        if (req.Theme is not null)
+        {
+            var candidate = req.Theme.Trim().ToLowerInvariant();
+            if (!AllowedThemes.Contains(candidate))
+            {
+                return Results.BadRequest(new { error = "Invalid theme. Use cyan, amber, violet, emerald, rose, or sunset." });
+            }
+
+            room.Theme = candidate;
         }
 
         if (req.AvoidRepeats is not null)
@@ -382,6 +417,7 @@ public static partial class RoomEndpoints
         }
 
         await db.SaveChangesAsync(ct);
+        await hub.Clients.Group(RoomHub.RoomGroup(roomId)).SendAsync("RoomUpdated", new { roomId }, ct);
         var effectiveRole = access.Membership?.Role ?? RoomRole.Owner;
         return Results.Ok(ToRoomDto(room, effectiveRole));
     }
@@ -552,6 +588,7 @@ public static partial class RoomEndpoints
         r.Slug,
         r.Description,
         mode = r.Mode.ToString(),
+        r.Theme,
         r.BoardSize,
         r.FreeCenter,
         r.TimeZone,
